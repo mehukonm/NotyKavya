@@ -255,9 +255,8 @@ func cloneCommandHandler(c *td.Client, m *td.Message) error {
 	if rawArgs == "" {
 		_, err := m.ReplyText(
 			c,
-			"<b>🤖 MAHI MUSIC CLONE</b>\n\n"+
-				utils.SC("send your bot token from @BotFather to create your clone:")+"\n"+
-				"<code>/clone 123456789:ABCdefGHIjklMNOpqrSTUvwxYZ</code>",
+			"🌟 <b>"+utils.SC("provide bot token after")+" /clone "+utils.SC("command from")+" @BotFather.</b>\n\n"+
+				"💡 <b>"+utils.SC("example")+" :</b> <code>/clone bot token paste here</code>",
 			&td.SendMessageOpts{ParseMode: "HTML"},
 		)
 		return err
@@ -657,4 +656,3 @@ func cloneBroadcastHandler(c *td.Client, m *td.Message) error {
 
 	return td.EndGroups
 }
-// END

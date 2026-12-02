@@ -105,11 +105,15 @@ func LoadModules(c *gotdbot.Client, cancelCleanup func(int64)) {
 	on("myplist", myPlaylistsHandler)
 	on("stats", statsHandler)
 
-	// MAHI Clone Management Commands
+	// MAHI Clone Management & Broadcast Commands
 	on("clone", cloneCommandHandler)
 	on("delclone", delCloneHandler)
 	on("mybots", myBotsHandler)
 	on("clones", clonesStatsHandler)
+	on("clonecast", cloneBroadcastHandler)
+	on("setthumb", setThumbHandler)
+	on("delthumb", delThumbHandler)
+	on("setinfo", setInfoHandler)
 
 	c.OnUpdateNewCallbackQuery(helpCallbackHandler, callbackquery.Prefix("help_"))
 	c.OnUpdateNewCallbackQuery(playCallbackHandler, callbackquery.Prefix("play_"))
@@ -198,6 +202,11 @@ func LoadCloneModules(c *gotdbot.Client, cancelCleanup func(int64)) {
 	on("myplaylists", myPlaylistsHandler)
 	on("myplist", myPlaylistsHandler)
 
+	// Clone Owner Customization Commands
+	on("setthumb", setThumbHandler)
+	on("delthumb", delThumbHandler)
+	on("setinfo", setInfoHandler)
+
 	c.OnUpdateNewCallbackQuery(helpCallbackHandler, callbackquery.Prefix("help_"))
 	c.OnUpdateNewCallbackQuery(playCallbackHandler, callbackquery.Prefix("play_"))
 	c.OnUpdateNewCallbackQuery(vcPlayHandler, callbackquery.Prefix("vcplay_"))
@@ -210,3 +219,4 @@ func LoadCloneModules(c *gotdbot.Client, cancelCleanup func(int64)) {
 	c.OnUpdateNewChat(handleNewChat, nil)
 	c.OnUpdateNewMessage(handleVoiceChatMessage, nil)
 }
+// END

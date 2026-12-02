@@ -10,9 +10,20 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
-// Users represents a user document in the database.
+// Users represents a user document in the database (supports both user_id and legacy _id).
 type Users struct {
-	ID int64 `bson:"user_id"`
+	ID       int64 `bson:"user_id"`
+	LegacyID int64 `bson:"_id"`
+}
+
+func (u *Users) resolvedID() int64 {
+	if u.ID > 0 {
+		return u.ID
+	}
+	if u.LegacyID > 0 {
+		return u.LegacyID
+	}
+	return 0
 }
 
 // AddUser adds a new user to the database if they do not already exist.
@@ -43,7 +54,12 @@ func (db *Database) RemoveUser(userID int64) error {
 	ctx, cancel := db.ctx()
 	defer cancel()
 
-	_, err := db.userDB.DeleteOne(ctx, bson.M{"user_id": userID})
+	_, err := db.userDB.DeleteMany(ctx, bson.M{
+		"$or": []bson.M{
+			{"user_id": userID},
+			{"_id": userID},
+		},
+	})
 	if err != nil {
 		return err
 	}
@@ -63,44 +79,92 @@ func (db *Database) IsUserExist(userID int64) (bool, error) {
 	defer cancel()
 
 	var user Users
-	err := db.userDB.FindOne(ctx, bson.M{"user_id": userID}).Decode(&user)
+	err := db.userDB.FindOne(ctx, bson.M{
+		"$or": []bson.M{
+			{"user_id": userID},
+			{"_id": userID},
+		},
+	}).Decode(&user)
 	if errors.Is(err, mongo.ErrNoDocuments) {
 		return false, nil
 	} else if err != nil {
 		return false, err
 	}
 
+	if id := user.resolvedID(); id > 0 {
+		user.ID = id
+	}
 	db.userCache.Set(key, &user)
 	return true, nil
 }
 
-// GetAllUsers retrieves a list of all user IDs from the database.
+func collectUsersFromCollection(ctx context.Context, coll *mongo.Collection, seen map[int64]struct{}, db *Database) {
+	if coll == nil {
+		return
+	}
+	cursor, err := coll.Find(ctx, bson.M{})
+	if err != nil {
+		return
+	}
+	defer func() { _ = cursor.Close(ctx) }()
+
+	for cursor.Next(ctx) {
+		var raw bson.M
+		if err := cursor.Decode(&raw); err != nil {
+			continue
+		}
+		var uid int64
+		for _, field := range []string{"user_id", "_id", "id"} {
+			if val, ok := raw[field]; ok {
+				switch v := val.(type) {
+				case int64:
+					uid = v
+				case int32:
+					uid = int64(v)
+				case int:
+					uid = int64(v)
+				case float64:
+					uid = int64(v)
+				}
+				if uid > 0 {
+					break
+				}
+			}
+		}
+		if uid <= 0 {
+			continue
+		}
+		if _, exists := seen[uid]; !exists {
+			seen[uid] = struct{}{}
+			db.userCache.Set(toKey(uid), &Users{ID: uid})
+		}
+	}
+}
+
+// GetAllUsers retrieves all user IDs across current and legacy Python bot collections.
 func (db *Database) GetAllUsers() ([]int64, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
-	cursor, err := db.userDB.Find(ctx, bson.M{"user_id": bson.M{"$gt": 0}})
-	if err != nil {
-		return nil, err
-	}
-	defer func(cursor *mongo.Cursor, ctx context.Context) {
-		_ = cursor.Close(ctx)
-	}(cursor, ctx)
+	seen := make(map[int64]struct{}, 8000)
 
-	var users []int64
-	for cursor.Next(ctx) {
-		var doc Users
-		if err := cursor.Decode(&doc); err != nil {
-			continue
+	// 1. Primary userDB collection
+	collectUsersFromCollection(ctx, db.userDB, seen, db)
+
+	// 2. Legacy Python collections in the same database (tgusers, users, served_users)
+	if db.userDB != nil && db.userDB.Database() != nil {
+		mongoDB := db.userDB.Database()
+		for _, legacyName := range []string{"tgusers", "users", "served_users"} {
+			if legacyName == db.userDB.Name() {
+				continue
+			}
+			collectUsersFromCollection(ctx, mongoDB.Collection(legacyName), seen, db)
 		}
-		if doc.ID == 0 {
-			continue
-		}
-		users = append(users, doc.ID)
-		db.userCache.Set(toKey(doc.ID), &doc)
 	}
-	if err := cursor.Err(); err != nil {
-		return nil, err
+
+	users := make([]int64, 0, len(seen))
+	for uid := range seen {
+		users = append(users, uid)
 	}
 	return users, nil
 }

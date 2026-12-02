@@ -19,9 +19,9 @@ type helpCat struct {
 func helpSection(title, note string, rows ...[2]string) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, `<img src="%s"/>`, config.Img(""))
-	fmt.Fprintf(&sb, "⦿ <b><u>%s :</u></b><br><br>", utils.SC(title))
+	fmt.Fprintf(&sb, "⦿ <b><u>%s :</u></b><br>", utils.SC(title))
 	if note != "" {
-		fmt.Fprintf(&sb, "<blockquote>%s</blockquote><br><br>", html.EscapeString(utils.SC(note)))
+		fmt.Fprintf(&sb, "<blockquote>%s</blockquote>", html.EscapeString(utils.SC(note)))
 	}
 	sb.WriteString("<blockquote expandable>")
 	for i, r := range rows {
@@ -37,13 +37,19 @@ func helpSection(title, note string, rows ...[2]string) string {
 func helpHomeHTML() string {
 	return fmt.Sprintf(`<img src="%s"/>`, config.Img("")) +
 		"<blockquote><b>🔮 " + utils.SC("explore the complete command index below") + "</b></blockquote>" +
-		"<br><br><blockquote><b>• " + utils.SC("access expert technical guidance & real-time support") + "</b></blockquote>" +
-		"<br><br><blockquote><b>• " + utils.SC("execute all commands using standard prefix") + " ➜</b> /</blockquote>"
+		"<blockquote><b>• " + utils.SC("access expert technical guidance & real-time support") + "</b></blockquote>" +
+		"<blockquote><b>• " + utils.SC("execute all commands using standard prefix") + " ➜</b></blockquote>"
+}
+
+func helpMenuMarkupFor(c *td.Client, userID int64) *td.ReplyMarkupInlineKeyboard {
+	isMain := isMainBotClient(c)
+	isOwner := !isMain && isCloneOwnerFor(c, userID)
+	return utils.HelpMenuKeyboardFor(isMain, isOwner)
 }
 
 func sendHelpHome(c *td.Client, m *td.Message) error {
 	rich := &td.InputRichMessage{Source: &td.RichMessageSourceHtml{Text: helpHomeHTML()}}
-	_, err := m.ReplyRichMessage(c, rich, &td.SendMessageOpts{ReplyMarkup: utils.HelpMenuKeyboard()})
+	_, err := m.ReplyRichMessage(c, rich, &td.SendMessageOpts{ReplyMarkup: helpMenuMarkupFor(c, senderUserID(m))})
 	return err
 }
 
@@ -62,19 +68,74 @@ func helpCommandHandler(c *td.Client, m *td.Message) error {
 	return err
 }
 
+func cloneSettingsCategories() map[string]helpCat {
+	img := fmt.Sprintf(`<img src="%s"/>`, config.Img(""))
+	return map[string]helpCat{
+		"help_cset_manage": {
+			Title: "Bot Management",
+			Content: img + "<blockquote><b>🛠 <u>" + utils.SC("bot management :") + "</u></b><br><br>" +
+				"/clone – " + utils.SC("clone your own bot.") + "<br>" +
+				"/botinfo – " + utils.SC("view clone info.") + "<br>" +
+				"/delclone – " + utils.SC("delete your clone bot.") + "<br><br>" +
+				"/setchannel – " + utils.SC("add your own channel.") + "<br>" +
+				"/setsupport – " + utils.SC("add support group.") + "<br>" +
+				"/setinfo – " + utils.SC("set support & channel links.") + "</blockquote>",
+		},
+		"help_cset_start": {
+			Title: "Start & Thumbnail",
+			Content: img + "<blockquote><b>🖼 <u>" + utils.SC("start & thumbnail settings :") + "</u></b><br><br>" +
+				"/start – " + utils.SC("open bot start panel.") + "<br>" +
+				"/setthumb – " + utils.SC("set custom player thumbnail.") + "<br>" +
+				"/delthumb – " + utils.SC("reset player thumbnail.") + "<br>" +
+				"/nothumb – " + utils.SC("toggle artwork thumbnail on / off.") + "</blockquote>",
+		},
+		"help_cset_ping": {
+			Title: "Ping Settings",
+			Content: img + "<blockquote><b>🏓 <u>" + utils.SC("ping settings :") + "</u></b><br><br>" +
+				"/ping – " + utils.SC("check bot ping.") + "<br><br>" +
+				"<b><u>" + utils.SC("single (replace) :") + "</u></b><br>" +
+				"/setthumb – " + utils.SC("set custom image.") + "<br>" +
+				"/delthumb – " + utils.SC("delete custom image.") + "</blockquote>",
+		},
+		"help_cset_play": {
+			Title: "Play Mode",
+			Content: img + "<blockquote><b>🔍 <u>" + utils.SC("play & search mode :") + "</u></b><br><br>" +
+				"/playmode – " + utils.SC("control who can use /play cmd.") + "<br>" +
+				"/cmddelete – " + utils.SC("toggle auto command deletion.") + "<br>" +
+				"/autoplay – " + utils.SC("toggle autoplay mode.") + "<br>" +
+				"/settings – " + utils.SC("open full group play settings.") + "</blockquote>",
+		},
+		"help_cset_logger": {
+			Title: "Logger Settings",
+			Content: img + "<blockquote><b>🪵 <u>" + utils.SC("logger settings :") + "</u></b><br><br>" +
+				"/vclogger – " + utils.SC("enable/disable vc join/leave logger.") + "<br>" +
+				"/vcstatus – " + utils.SC("check vc & logger status.") + "</blockquote>",
+		},
+		"help_cset_buttons": {
+			Title: "Button & Rename Settings",
+			Content: img + "<blockquote><b>🔘 <u>" + utils.SC("button & rename settings :") + "</u></b><br><br>" +
+				"<b><u>" + utils.SC("custom links & buttons :") + "</u></b><br>" +
+				"/setsupport – " + utils.SC("set custom support button link.") + "<br>" +
+				"/setchannel – " + utils.SC("set custom channel button link.") + "<br>" +
+				"/setinfo – " + utils.SC("set both support & channel links.") + "</blockquote>",
+		},
+	}
+}
+
 func getHelpCategories() map[string]helpCat {
 	return map[string]helpCat{
 		"help_clone": {
 			Title: "Clone Feature",
 			Content: fmt.Sprintf(`<img src="%s"/>`, config.Img("")) +
-				"⦿ <b><u>" + utils.SC("clone commands :") + "</u></b><br><br><blockquote expandable>" +
+				"⦿ <b><u>" + utils.SC("clone commands :") + "</u></b><br><blockquote expandable>" +
 				"➻ /clone [" + utils.SC("bot_token") + "] : " + utils.SC("clone your own bot using the token from @BotFather.") + "<br>" +
 				"➻ /delclone  /rmbot [" + utils.SC("bot_id") + "] : " + utils.SC("remove one of your cloned bots.") + "<br>" +
 				"➻ /myclone  /mybot : " + utils.SC("check the bots you have cloned.") + "<br>" +
 				"➻ /setthumb [" + utils.SC("image_url") + "] : " + utils.SC("set custom player thumbnail on your clone bot.") + "<br>" +
 				"➻ /delthumb : " + utils.SC("remove custom player thumbnail.") + "<br>" +
+				"➻ /nothumb : " + utils.SC("toggle player thumbnail on or off.") + "<br>" +
 				"➻ /setinfo [" + utils.SC("group") + "] [" + utils.SC("channel") + "] : " + utils.SC("set custom support group & channel.") +
-				"</blockquote><br><br>⦿ <b><u>" + utils.SC("for owners & sudoers :") + "</u></b><br><br><blockquote expandable>" +
+				"</blockquote>⦿ <b><u>" + utils.SC("for owners & sudoers :") + "</u></b><br><blockquote expandable>" +
 				"➻ /cloned : " + utils.SC("check how many bots have been cloned.") + "<br>" +
 				"➻ /totalbots : " + utils.SC("view the total number of cloned bots.") + "<br>" +
 				"➻ /clonedinfo : " + utils.SC("view detailed information about all cloned bots.") + "<br>" +
@@ -153,6 +214,7 @@ func getHelpCategories() map[string]helpCat {
 		"help_thumb": {
 			Title: "Thumbnail",
 			Content: helpSection("Thumbnail settings", "manage stream visual settings and custom clone thumbnails.",
+				[2]string{"/nothumb", "toggle stream artwork thumbnail on or off."},
 				[2]string{"/setthumb [image_url]", "set custom player thumbnail (clone owner)."},
 				[2]string{"/delthumb", "reset player thumbnail to default."},
 				[2]string{"/settings", "manage chat display and play settings."},
@@ -221,15 +283,36 @@ func helpCallbackHandler(c *td.Client, cb *td.UpdateNewCallbackQuery) error {
 		_, _ = c.EditRichMessage(cb.ChatId, cb.MessageId, rich, &td.EditRichMessageOpts{ReplyMarkup: markup})
 	}
 
-	if strings.Contains(data, "help_all") {
+	if data == "help_all" {
 		_ = cb.Answer(c, "Opening help menu...", nil)
-		edit(helpHomeHTML(), utils.HelpMenuKeyboard())
+		edit(helpHomeHTML(), helpMenuMarkupFor(c, cb.SenderUserId))
 		return nil
 	}
 
-	if strings.Contains(data, "help_back") {
+	if data == "help_back" {
 		_ = cb.Answer(c, "Returning to main menu...", nil)
 		edit(startText(c, user.FirstName), utils.AddMeMarkup(c.Me().Usernames.EditableUsername))
+		return nil
+	}
+
+	if data == "help_cset_main" {
+		if !isCloneOwnerFor(c, cb.SenderUserId) {
+			_ = cb.Answer(c, "Only clone bot owner can access Clone Settings!", &td.CallbackAnswerOpts{ShowAlert: true})
+			return nil
+		}
+		_ = cb.Answer(c, "Clone Settings", nil)
+		header := fmt.Sprintf(`<img src="%s"/><blockquote><b>⚙️ <u>%s :</u></b></blockquote>`, config.Img(""), utils.SC("clone feature settings"))
+		edit(header, utils.CloneSettingsMenuKeyboard())
+		return nil
+	}
+
+	if sub, ok := cloneSettingsCategories()[data]; ok {
+		if !isCloneOwnerFor(c, cb.SenderUserId) {
+			_ = cb.Answer(c, "Only clone bot owner can access Clone Settings!", &td.CallbackAnswerOpts{ShowAlert: true})
+			return nil
+		}
+		_ = cb.Answer(c, sub.Title, nil)
+		edit(sub.Content, utils.BackCloneSettingsKeyboard())
 		return nil
 	}
 

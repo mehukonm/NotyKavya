@@ -19,13 +19,16 @@ type helpCat struct {
 func helpSection(title, note string, rows ...[2]string) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, `<img src="%s"/>`, config.Img(""))
-	fmt.Fprintf(&sb, "⦿ <b><u>%s :</u></b>\n\n", utils.SC(title))
+	fmt.Fprintf(&sb, "⦿ <b><u>%s :</u></b><br><br>", utils.SC(title))
 	if note != "" {
-		fmt.Fprintf(&sb, "<blockquote>%s</blockquote>\n\n", html.EscapeString(utils.SC(note)))
+		fmt.Fprintf(&sb, "<blockquote>%s</blockquote><br><br>", html.EscapeString(utils.SC(note)))
 	}
 	sb.WriteString("<blockquote expandable>")
-	for _, r := range rows {
-		fmt.Fprintf(&sb, "➻ <code>%s</code> : %s\n", html.EscapeString(r[0]), html.EscapeString(utils.SC(r[1])))
+	for i, r := range rows {
+		if i > 0 {
+			sb.WriteString("<br>")
+		}
+		fmt.Fprintf(&sb, "➻ %s : %s", html.EscapeString(r[0]), html.EscapeString(utils.SC(r[1])))
 	}
 	sb.WriteString("</blockquote>")
 	return sb.String()
@@ -34,8 +37,8 @@ func helpSection(title, note string, rows ...[2]string) string {
 func helpHomeHTML() string {
 	return fmt.Sprintf(`<img src="%s"/>`, config.Img("")) +
 		"<blockquote><b>🔮 " + utils.SC("explore the complete command index below") + "</b></blockquote>" +
-		"\n\n<blockquote><b>• " + utils.SC("access expert technical guidance & real-time support") + "</b></blockquote>" +
-		"\n\n<blockquote><b>• " + utils.SC("execute all commands using standard prefix") + " ➜</b> <code>/</code></blockquote>"
+		"<br><br><blockquote><b>• " + utils.SC("access expert technical guidance & real-time support") + "</b></blockquote>" +
+		"<br><br><blockquote><b>• " + utils.SC("execute all commands using standard prefix") + " ➜</b> /</blockquote>"
 }
 
 func sendHelpHome(c *td.Client, m *td.Message) error {
@@ -62,19 +65,19 @@ func helpCommandHandler(c *td.Client, m *td.Message) error {
 func getHelpCategories() map[string]helpCat {
 	return map[string]helpCat{
 		"help_clone": {"Clone Feature", fmt.Sprintf(`<img src="%s"/>`, config.Img("")) +
-			"⦿ <b><u>" + utils.SC("clone commands :") + "</u></b>\n\n<blockquote expandable>" +
-			"➻ <code>/clone [bot_token]</code> : " + utils.SC("clone your own bot using the token from @BotFather.") + "\n" +
-			"➻ <code>/delclone (/rmbot) [bot_id]</code> : " + utils.SC("remove one of your cloned bots.") + "\n" +
-			"➻ <code>/myclone (/mybot)</code> : " + utils.SC("check the bots you have cloned.") + "\n" +
-			"➻ <code>/setthumb [image_url]</code> : " + utils.SC("set custom player thumbnail on your clone bot.") + "\n" +
-			"➻ <code>/delthumb</code> : " + utils.SC("remove custom player thumbnail.") + "\n" +
-			"➻ <code>/setinfo [group] [channel]</code> : " + utils.SC("set custom support group & channel.") +
-			"</blockquote>\n\n⦿ <b><u>" + utils.SC("for owners & sudoers :") + "</u></b>\n\n<blockquote expandable>" +
-			"➻ <code>/cloned</code> : " + utils.SC("check how many bots have been cloned.") + "\n" +
-			"➻ <code>/totalbots</code> : " + utils.SC("view the total number of cloned bots.") + "\n" +
-			"➻ <code>/clonedinfo</code> : " + utils.SC("view detailed information about all cloned bots.") + "\n" +
-			"➻ <code>/delallclone</code> : " + utils.SC("delete all clone databases and bots.") + "\n" +
-			"➻ <code>/clonecast</code> : " + utils.SC("broadcast replied message across all clone groups.") +
+			"⦿ <b><u>" + utils.SC("clone commands :") + "</u></b><br><br><blockquote expandable>" +
+			"➻ /clone [" + utils.SC("bot_token") + "] : " + utils.SC("clone your own bot using the token from @BotFather.") + "<br>" +
+			"➻ /delclone (/rmbot) [" + utils.SC("bot_id") + "] : " + utils.SC("remove one of your cloned bots.") + "<br>" +
+			"➻ /myclone (/mybot) : " + utils.SC("check the bots you have cloned.") + "<br>" +
+			"➻ /setthumb [" + utils.SC("image_url") + "] : " + utils.SC("set custom player thumbnail on your clone bot.") + "<br>" +
+			"➻ /delthumb : " + utils.SC("remove custom player thumbnail.") + "<br>" +
+			"➻ /setinfo [" + utils.SC("group") + "] [" + utils.SC("channel") + "] : " + utils.SC("set custom support group & channel.") +
+			"</blockquote><br><br>⦿ <b><u>" + utils.SC("for owners & sudoers :") + "</u></b><br><br><blockquote expandable>" +
+			"➻ /cloned : " + utils.SC("check how many bots have been cloned.") + "<br>" +
+			"➻ /totalbots : " + utils.SC("view the total number of cloned bots.") + "<br>" +
+			"➻ /clonedinfo : " + utils.SC("view detailed information about all cloned bots.") + "<br>" +
+			"➻ /delallclone : " + utils.SC("delete all clone databases and bots.") + "<br>" +
+			"➻ /clonecast : " + utils.SC("broadcast replied message across all clone groups.") +
 			"</blockquote>",
 		},
 		"help_admin": {"Admin", helpSection("Admin commands", "just add s as a prefix to the commands for silent control.",

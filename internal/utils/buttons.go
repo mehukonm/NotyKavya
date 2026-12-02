@@ -43,7 +43,7 @@ func randomStyle() gotdbot.ButtonStyle {
 
 var CloseBtn = cb(SC("close"), "vcplay_close", gotdbot.ButtonStyleDanger{})
 var HomeBtn = cb("🏠 "+SC("home"), "help_back", gotdbot.ButtonStylePrimary{})
-var HelpBtn = cb("Help & Commands", "help_all", gotdbot.ButtonStylePrimary{})
+var HelpBtn = cb("📚 "+SC("help"), "help_all", gotdbot.ButtonStyleSuccess{})
 var UserBtn = cb("Users", "help_user", gotdbot.ButtonStyleDefault{})
 var AdminBtn = cb("Admins", "help_admin", gotdbot.ButtonStyleDefault{})
 var OwnerBtn = cb("Owner", "help_owner", gotdbot.ButtonStyleDefault{})
@@ -51,8 +51,8 @@ var DevsBtn = cb("Devs", "help_devs", gotdbot.ButtonStyleDefault{})
 var PlaylistBtn = cb("Playlist", "help_playlist", gotdbot.ButtonStyleDefault{})
 var AutoplayBtn = cb("Autoplay", "help_autoplay", gotdbot.ButtonStyleDefault{})
 
-var channelBtn = url("Updates", config.SupportChannel, gotdbot.ButtonStylePrimary{})
-var groupBtn = url("Support", config.SupportGroup, gotdbot.ButtonStylePrimary{})
+var channelBtn = url("📢 "+SC("updates"), config.SupportChannel, gotdbot.ButtonStylePrimary{})
+var groupBtn = url("💬 "+SC("support"), config.SupportGroup, gotdbot.ButtonStylePrimary{})
 
 func SupportKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
 	return &gotdbot.ReplyMarkupInlineKeyboard{
@@ -142,7 +142,7 @@ func HelpMenuKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
 	}
 }
 
-// BackHelpMenuKeyboard renders the single wide randomized back button (⟵) just like Meow Cloner.
+// BackHelpMenuKeyboard renders the single wide randomized back button (⟵).
 func BackHelpMenuKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
 	return &gotdbot.ReplyMarkupInlineKeyboard{
 		Rows: [][]gotdbot.InlineKeyboardButton{
@@ -205,17 +205,17 @@ func ControlButtons(mode string) *gotdbot.ReplyMarkupInlineKeyboard {
 	}
 }
 
+// AddMeMarkup renders the compact 2x2 start panel buttons (Add Me | Help, Updates | Support).
 func AddMeMarkup(username string) *gotdbot.ReplyMarkupInlineKeyboard {
 	addMeBtn := url(
-		"✚ Add me to your chat ✚",
+		"✚ "+SC("add me")+" ✚",
 		fmt.Sprintf("https://t.me/%s?startgroup=true", username),
 		gotdbot.ButtonStylePrimary{},
 	)
 
 	return &gotdbot.ReplyMarkupInlineKeyboard{
 		Rows: [][]gotdbot.InlineKeyboardButton{
-			{addMeBtn},
-			{HelpBtn},
+			{addMeBtn, HelpBtn},
 			{channelBtn, groupBtn},
 		},
 	}

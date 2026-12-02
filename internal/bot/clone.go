@@ -251,7 +251,7 @@ func delCloneHandler(c *td.Client, m *td.Message) error {
 
 	runningClonesMu.Lock()
 	if cli, ok := runningClones[botID]; ok {
-		_ = cli.Close()
+		cli.Close()
 		delete(runningClones, botID)
 	}
 	runningClonesMu.Unlock()
@@ -277,17 +277,4 @@ func myBotsHandler(c *td.Client, m *td.Message) error {
 			status = "🟢 Running"
 		}
 		b.WriteString(fmt.Sprintf("%d. @%s (<code>%d</code>) — %s\n", i+1, cl.Username, cl.BotID, status))
-	}
-	_, err = m.ReplyText(c, b.String(), &td.SendMessageOpts{ParseMode: "HTML"})
-	return err
-}
-
-func clonesStatsHandler(c *td.Client, m *td.Message) error {
-	all, _ := db.Instance.GetAllClones()
-	_, err := m.ReplyText(
-		c,
-		fmt.Sprintf("📊 <b>MAHI Clone Stats</b>\n\n• <b>Saved in DB:</b> %d\n• <b>Running Now:</b> %d", len(all), RunningClonesCount()),
-		&td.SendMessageOpts{ParseMode: "HTML"},
-	)
-	return err
-}
+	

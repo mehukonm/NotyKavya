@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"istkharmusic/internal/cache"
+	"istkharmusic/internal/db"
 	"istkharmusic/internal/utils"
 
 	td "github.com/AshokShau/gotdbot"
@@ -93,6 +94,20 @@ func SendRich(c *td.Client, chatID int64, htmlText string, markup *td.ReplyMarku
 	return msg, nil
 }
 
+func resolveCloneThumb(c *td.Client) string {
+	if c == nil || db.Instance == nil {
+		return ""
+	}
+	me := c.Me()
+	if me == nil || me.Id == 0 {
+		return ""
+	}
+	if cl, ok := db.Instance.GetCloneByID(me.Id); ok {
+		return cl.CustomThumb
+	}
+	return ""
+}
+
 // SendPanel replaces the progress message with the premium now-playing panel.
 func SendPanel(c *td.Client, anchor *td.Message, song *utils.PlayerCache, explicitSilent bool) (*td.Message, error) {
 	if anchor == nil || anchor.Id == 0 {
@@ -105,7 +120,8 @@ func SendPanel(c *td.Client, anchor *td.Message, song *utils.PlayerCache, explic
 
 	status := utils.SC("playback activated. | enjoy the music |")
 	markup := utils.PanelButtons("play", 0, song.Duration, cache.ChatCache.GetAutoplay(anchor.ChatId))
-	rich := &td.InputRichMessage{Source: &td.RichMessageSourceHtml{Text: utils.NowPlayingHTML(song, status, "")}}
+	customThumb := resolveCloneThumb(c)
+	rich := &td.InputRichMessage{Source: &td.RichMessageSourceHtml{Text: utils.NowPlayingHTMLWithThumb(song, status, "", customThumb)}}
 
 	msg, err := anchor.ReplyRichMessage(c, rich, &td.SendMessageOpts{ReplyMarkup: markup})
 	if err == nil {

@@ -1,3 +1,4 @@
+
 package bot
 
 import (
@@ -117,8 +118,10 @@ func LoadModules(c *td.Client, cancelCleanup func(int64)) {
 	on("myplist", myPlaylistsHandler)
 	on("stats", statsHandler)
 
-	// MAHI Clone Management, Aliases & Broadcast Commands
+	// MAHI Clone Management, Assistant String, Aliases & Broadcast Commands
 	on("clone", cloneCommandHandler)
+	on("setstring", setStringHandler)
+	on("delassistant", delAssistantHandler)
 	on("delclone", delCloneHandler)
 	on("rmbot", delCloneHandler)
 	on("mybots", myBotsHandler)
@@ -140,6 +143,7 @@ func LoadModules(c *td.Client, cancelCleanup func(int64)) {
 	on("botinfo", botInfoHandler)
 
 	c.OnUpdateNewCallbackQuery(helpCallbackHandler, callbackquery.Prefix("help_"))
+	c.OnUpdateNewCallbackQuery(statsCallbackHandler, callbackquery.Prefix("stats_"))
 	c.OnUpdateNewCallbackQuery(playCallbackHandler, callbackquery.Prefix("play_"))
 	c.OnUpdateNewCallbackQuery(vcPlayHandler, callbackquery.Prefix("vcplay_"))
 	c.OnUpdateNewCallbackQuery(func(client *td.Client, cb *td.UpdateNewCallbackQuery) error {
@@ -155,6 +159,8 @@ func LoadModules(c *td.Client, cancelCleanup func(int64)) {
 		{Command: "start", Description: "Start the bot"},
 		{Command: "help", Description: "Open help & commands menu"},
 		{Command: "clone", Description: "Clone your own music bot (/clone token)"},
+		{Command: "setstring", Description: "Set custom assistant string session"},
+		{Command: "delassistant", Description: "Remove custom assistant session"},
 		{Command: "delclone", Description: "Delete your clone bot (/delclone bot_id)"},
 		{Command: "myclone", Description: "List your cloned bots"},
 		{Command: "setthumb", Description: "Set custom player thumbnail"},
@@ -163,6 +169,7 @@ func LoadModules(c *td.Client, cancelCleanup func(int64)) {
 		{Command: "setinfo", Description: "Set custom support & channel links"},
 		{Command: "play", Description: "Play audio in voice chat"},
 		{Command: "vplay", Description: "Play video in voice chat"},
+		{Command: "stats", Description: "View bot & database statistics"},
 	}, nil)
 
 	c.Logger.Debug("Handlers loaded successfully")
@@ -245,9 +252,12 @@ func LoadCloneModules(c *td.Client, cancelCleanup func(int64)) {
 	on("playlistinfo", playlistInfoHandler)
 	on("myplaylists", myPlaylistsHandler)
 	on("myplist", myPlaylistsHandler)
+	on("stats", statsHandler)
 
 	// Clone Bot Redirect (/clone -> @clone_MUSICrobot) & Owner Settings Commands
 	on("clone", cloneCommandHandler)
+	on("setstring", setStringHandler)
+	on("delassistant", delAssistantHandler)
 	on("botinfo", botInfoHandler)
 	on("setthumb", setThumbHandler)
 	on("delthumb", delThumbHandler)
@@ -257,6 +267,7 @@ func LoadCloneModules(c *td.Client, cancelCleanup func(int64)) {
 	on("setsupport", setSupportHandler)
 
 	c.OnUpdateNewCallbackQuery(helpCallbackHandler, callbackquery.Prefix("help_"))
+	c.OnUpdateNewCallbackQuery(statsCallbackHandler, callbackquery.Prefix("stats_"))
 	c.OnUpdateNewCallbackQuery(playCallbackHandler, callbackquery.Prefix("play_"))
 	c.OnUpdateNewCallbackQuery(vcPlayHandler, callbackquery.Prefix("vcplay_"))
 	c.OnUpdateNewCallbackQuery(func(client *td.Client, cb *td.UpdateNewCallbackQuery) error {
@@ -272,6 +283,8 @@ func LoadCloneModules(c *td.Client, cancelCleanup func(int64)) {
 		{Command: "start", Description: "Start the music bot"},
 		{Command: "help", Description: "Open help & commands menu"},
 		{Command: "clone", Description: "Clone your own bot via @clone_MUSICrobot"},
+		{Command: "setstring", Description: "Set custom assistant string session"},
+		{Command: "delassistant", Description: "Remove custom assistant session"},
 		{Command: "play", Description: "Play audio in voice chat"},
 		{Command: "vplay", Description: "Play video in voice chat"},
 		{Command: "skip", Description: "Skip current track"},
@@ -280,6 +293,6 @@ func LoadCloneModules(c *td.Client, cancelCleanup func(int64)) {
 		{Command: "setthumb", Description: "Set custom player thumbnail"},
 		{Command: "delthumb", Description: "Remove custom player thumbnail"},
 		{Command: "setinfo", Description: "Set custom support & channel links"},
+		{Command: "stats", Description: "View bot & database statistics"},
 	}, nil)
 }
-// END

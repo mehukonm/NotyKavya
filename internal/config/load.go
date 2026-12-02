@@ -1,11 +1,3 @@
-/*
-  * IstkharMusic - Telegram Music Bot (by TEAM-ISTKHAR)
- * Copyright (c) 2025-2026 Ashok Shau
- *
- * Licensed under GNU GPL v3
- * See https://github.com/TEAM-ISTKHAR/IstkharMusic
- */
-
 package config
 
 import (
@@ -38,21 +30,29 @@ const (
 	defaultAudioBitrate   = int64(128000)
 )
 
+func firstNonEmptyEnv(keys ...string) string {
+	for _, k := range keys {
+		if v := strings.TrimSpace(os.Getenv(k)); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
 var (
 	ApiId          = getEnvInt32("API_ID", 0)
 	ApiHash        = os.Getenv("API_HASH")
-	Token          = os.Getenv("TOKEN")
+	Token          = firstNonEmptyEnv("TOKEN", "BOT_TOKEN")
 	DlBotToken     = os.Getenv("DL_BOT_TOKEN")
 	SessionStrings = getSessionStrings("STRING", defaultMaxSessions)
 	SessionType    = getEnv("SESSION_TYPE", defaultSessionType)
 
-	MongoUri = os.Getenv("MONGO_URI")
+	MongoUri = firstNonEmptyEnv("MONGO_URI", "MONGO_DB_URI")
 	DbName   = getEnv("DB_NAME", defaultDBName)
 
 	ApiUrl = getEnv("API_URL", defaultAPIURL)
 	ApiKey = getEnv("API_KEY", defaultAPIKey)
 
-	// Ritesh API (Kavya's download source). Raced together with the Shruti API.
 	RiteshApiUrl = getEnv("RITESH_API_URL", "https://yt.riteshyt.in")
 	RiteshApiKey = getEnv("RITESH_API_KEY", "riteshpermanent_6e2e564b3b37175d82acfce7")
 
@@ -74,7 +74,7 @@ var (
 	SupportImg     = getEnv("SUPPORT_IMG", "")
 	PlayImg        = getEnv("PLAY_IMG", "")
 	WelcomeImg     = getEnv("WELCOME_IMG", "")
-	BotName        = getEnv("BOT_NAME", "Go")
+	BotName        = getEnv("BOT_NAME", "MAHI MUSIC CLONE")
 	Port           = getEnv("PORT", "8080")
 	BaseURL        = detectBaseURL()
 	PromoHour      = int(getEnvInt32("PROMO_HOUR", 7))
@@ -190,8 +190,6 @@ func detectBaseURL() string {
 	return ""
 }
 
-// Img resolves an image URL: the custom value wins, then the bundled banner
-// served by this bot (needs BASE_URL or a platform URL), then the old default.
 func Img(custom string) string {
 	if custom != "" {
 		return custom
@@ -205,7 +203,6 @@ func Img(custom string) string {
 	return defaultStartImage
 }
 
-// ImgOr is like Img but prefers `custom`, then `fallback`, then the banner.
 func ImgOr(custom, fallback string) string {
 	if custom != "" {
 		return custom

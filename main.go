@@ -93,6 +93,7 @@ func main() {
 		}
 	}
 
+	calls.MainBot = client
 	calls.Calls.RegisterHandlers(client)
 	cleanupScheduler, stopCleanup := cleanup.Start(client)
 	defer stopCleanup()

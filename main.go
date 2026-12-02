@@ -1,26 +1,17 @@
-/*
-  * IstkharMusic - Telegram Music Bot (by TEAM-ISTKHAR)
- *  Copyright (c) 2025-2026 Ashok Shau
- *
- *  Licensed under GNU GPL v3
- *  See https://github.com/TEAM-ISTKHAR/IstkharMusic
- */
-
 package main
 
 /*
 #cgo linux LDFLAGS: -L . -lntgcalls -lm -lz -lresolv
 #cgo darwin LDFLAGS: -L . -lntgcalls -lc++ -lz -lbz2 -liconv -framework AVFoundation -framework AudioToolbox -framework CoreAudio -framework QuartzCore -framework CoreMedia -framework VideoToolbox -framework AppKit -framework Metal -framework MetalKit -framework OpenGL -framework IOSurface -framework ScreenCaptureKit
 
-// Currently is supported only dynamically linked library on Windows due to
-// https://github.com/golang/go/issues/63903
 #cgo windows LDFLAGS: -L. -lntgcalls
 #include "ntgcalls/ntgcalls.h"
 #include "glibc_compatibility.h"
 */
 import "C"
 import (
-	"istkharmusic/internal/web"
+	"context"
+	"fmt"
 	"istkharmusic/internal/bot"
 	"istkharmusic/internal/calls"
 	"istkharmusic/internal/cleanup"
@@ -28,9 +19,8 @@ import (
 	"istkharmusic/internal/db"
 	"istkharmusic/internal/disk"
 	"istkharmusic/internal/downloader"
+	"istkharmusic/internal/web"
 	"istkharmusic/ntgcalls"
-	"context"
-	"fmt"
 	_ "net/http/pprof"
 	"os"
 	"path/filepath"
@@ -60,7 +50,7 @@ func main() {
 	}
 
 	tdDir := "td"
-	_ = os.Remove(tdDir)
+	_ = os.RemoveAll(tdDir)
 	manager := gotdbot.NewClientManager("")
 	clientConfig := gotdbot.DefaultClientConfig()
 	clientConfig.AutoRetry = &gotdbot.AutoRetry{
@@ -84,7 +74,7 @@ func main() {
 
 		dlClientConfig.DatabaseDirectory = tdDir + "_dl"
 		dlClientConfig.FilesDirectory = filepath.Join(downloadsDir, "dl")
-		_ = os.Remove(dlClientConfig.DatabaseDirectory)
+		_ = os.RemoveAll(dlClientConfig.DatabaseDirectory)
 
 		dlClient, err := manager.RegisterClient(config.ApiId, config.ApiHash, config.DlBotToken, dlClientConfig)
 		if err != nil {
@@ -107,6 +97,11 @@ func main() {
 	cleanupScheduler, stopCleanup := cleanup.Start(client)
 	defer stopCleanup()
 	bot.LoadModules(client, cleanupScheduler.CancelChat)
+
+	// Start MAHI Multi-Clone Manager
+	bot.InitCloneManager(manager, downloadsDir, cleanupScheduler.CancelChat)
+	go bot.StartAllClones()
+
 	bot.StartPromoScheduler(client)
 	msg := fmt.Sprintf("Bot started\nNtgCalls %s", ntgcalls.Version())
 	client.Logger.Info(msg)
@@ -114,5 +109,5 @@ func main() {
 	manager.Idle()
 	client.Logger.Info("The bot is shutting down...")
 	calls.Calls.StopAllClients()
-	_ = os.Remove(config.DownloadsDir)
+	_ = os.RemoveAll(config.DownloadsDir)
 }

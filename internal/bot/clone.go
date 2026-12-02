@@ -6,6 +6,7 @@ import (
 	"istkharmusic/internal/calls"
 	"istkharmusic/internal/config"
 	"istkharmusic/internal/db"
+	"istkharmusic/internal/utils"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -54,6 +55,47 @@ func senderUserID(m *td.Message) int64 {
 	return 0
 }
 
+func isMainBotClient(c *td.Client) bool {
+	if c == nil || botClient == nil {
+		return true
+	}
+	me := c.Me()
+	mainMe := botClient.Me()
+	if me == nil || mainMe == nil {
+		return true
+	}
+	return me.Id == mainMe.Id
+}
+
+func isCloneOwnerFor(c *td.Client, userID int64) bool {
+	if userID == 0 {
+		return false
+	}
+	if userID == config.OwnerId {
+		return true
+	}
+	if c == nil || db.Instance == nil {
+		return false
+	}
+	me := c.Me()
+	if me == nil {
+		return false
+	}
+	return db.Instance.GetCloneOwner(me.Id) == userID
+}
+
+// applyCloneDescription sets the exact Telegram bot description ("What can this bot do?") on a clone.
+func applyCloneDescription(cli *td.Client) {
+	if cli == nil {
+		return
+	}
+	desc := utils.SC("want a bot like this? clone it now!") + " ✅\n\n" +
+		utils.SC("visit:") + " @clone_MUSICrobot " + utils.SC("to get started!") + "\n\n" +
+		"- " + utils.SC("update:") + " @BetaBot_hub\n" +
+		"- " + utils.SC("support:") + " @BetaBot_Support"
+	_, _ = cli.SetDescription(desc, "")
+}
+
 func startSingleClone(c db.CloneBot) (*td.Client, error) {
 	if clientMgr == nil {
 		return nil, fmt.Errorf("clone manager not initialized")
@@ -87,6 +129,7 @@ func startSingleClone(c db.CloneBot) (*td.Client, error) {
 	me := cli.Me()
 	calls.Calls.RegisterHandlers(cli)
 	LoadCloneModules(cli, cancelChatFunc)
+	go applyCloneDescription(cli)
 
 	runningClonesMu.Lock()
 	runningClones[me.Id] = cli
@@ -166,13 +209,36 @@ func StartAllClones() {
 	}
 }
 
+// cloneRedirectHandler replies on clone bots when someone types /clone, pointing to @clone_MUSICrobot.
+func cloneRedirectHandler(c *td.Client, m *td.Message) error {
+	htmlText := fmt.Sprintf(
+		`<img src="%s"/>🤖 %s @clone_MUSICrobot. %s !!`,
+		config.Img(""),
+		utils.SC("to create your own bot clone, use the original bot"),
+		utils.SC("simply go there and start cloning"),
+	)
+	rich := &td.InputRichMessage{Source: &td.RichMessageSourceHtml{Text: htmlText}}
+	if _, err := m.ReplyRichMessage(c, rich, &td.SendMessageOpts{ReplyMarkup: utils.GoAndCloneMarkup()}); err != nil {
+		plain := fmt.Sprintf("🤖 %s @clone_MUSICrobot. %s !!",
+			utils.SC("to create your own bot clone, use the original bot"),
+			utils.SC("simply go there and start cloning"))
+		_, err2 := m.ReplyText(c, plain, &td.SendMessageOpts{ReplyMarkup: utils.GoAndCloneMarkup()})
+		return err2
+	}
+	return nil
+}
+
 func cloneCommandHandler(c *td.Client, m *td.Message) error {
+	if !isMainBotClient(c) {
+		return cloneRedirectHandler(c, m)
+	}
+
 	rawArgs := strings.TrimSpace(Args(m))
 	if rawArgs == "" {
 		_, err := m.ReplyText(
 			c,
 			"<b>🤖 MAHI MUSIC CLONE</b>\n\n"+
-				"Apna music bot banane ke liye @BotFather se token le kar bhejein:\n"+
+				utils.SC("send your bot token from @BotFather to create your clone:")+"\n"+
 				"<code>/clone 123456789:ABCdefGHIjklMNOpqrSTUvwxYZ</code>",
 			&td.SendMessageOpts{ParseMode: "HTML"},
 		)
@@ -185,7 +251,7 @@ func cloneCommandHandler(c *td.Client, m *td.Message) error {
 		return err
 	}
 
-	status, err := m.ReplyText(c, "⏳ <b>Clone bot start ho raha hai...</b>", &td.SendMessageOpts{ParseMode: "HTML"})
+	status, err := m.ReplyText(c, "⏳ <b>"+utils.SC("please wait while i process the bot token.")+"</b>", &td.SendMessageOpts{ParseMode: "HTML"})
 	if err != nil {
 		return err
 	}
@@ -213,12 +279,14 @@ func cloneCommandHandler(c *td.Client, m *td.Message) error {
 	_ = db.Instance.SaveClone(record)
 
 	msg := fmt.Sprintf(
-		"✅ <b>CLONE STARTED:</b> @%s\n\n"+
-			"• <b>Name:</b> %s\n"+
-			"• <b>Bot ID:</b> <code>%d</code>\n"+
-			"• <b>Owner:</b> <code>%d</code>\n\n"+
-			"Use <code>/delclone %d</code> to remove it.",
-		uname, html.EscapeString(me.FirstName), me.Id, senderID, me.Id,
+		"✅ <b>%s @%s %s ✅.</b>\n"+
+			"🗑 <b>%s :-</b> <code>/rmbot %d</code>\n"+
+			"•───────────────────•\n"+
+			"✨ <b>Start customizing your bot now! join</b>\n"+
+			"📢 Update: @BetaBot_hub\n"+
+			"🌑 Support: @BetaBot_Support",
+		utils.SC("bot"), uname, utils.SC("has been successfully cloned and started"),
+		utils.SC("remove cloned by"), me.Id,
 	)
 	_, _ = status.EditText(c, msg, &td.EditMessageTextOpts{ParseMode: "HTML"})
 	if botClient != nil && config.LoggerId != 0 {
@@ -346,6 +414,69 @@ func delAllClonesHandler(c *td.Client, m *td.Message) error {
 	return err
 }
 
+func botInfoHandler(c *td.Client, m *td.Message) error {
+	me := c.Me()
+	if me == nil {
+		return nil
+	}
+	senderID := senderUserID(m)
+	if !isCloneOwnerFor(c, senderID) {
+		_, err := m.ReplyText(c, "❌ Only clone owner can view bot info.", nil)
+		return err
+	}
+	cl, ok := db.Instance.GetCloneByID(me.Id)
+	if !ok {
+		_, err := m.ReplyText(c, "Main Bot active.", nil)
+		return err
+	}
+	thumbState := "Default"
+	if cl.NoThumb {
+		thumbState = "OFF (/nothumb)"
+	} else if cl.CustomThumb != "" {
+		thumbState = "Custom Set"
+	}
+	msg := fmt.Sprintf(
+		"🛠 <b>BOT MANAGEMENT INFO</b>\n\n"+
+			"• <b>Bot:</b> @%s (<code>%d</code>)\n"+
+			"• <b>Owner:</b> <code>%d</code>\n"+
+			"• <b>Thumbnail:</b> %s\n"+
+			"• <b>Support:</b> %s\n"+
+			"• <b>Channel:</b> %s",
+		cl.Username, cl.BotID, cl.UserID, thumbState,
+		coalesce(cl.Support, "@BetaBot_Support"),
+		coalesce(cl.Channel, "@BetaBot_hub"),
+	)
+	_, err := m.ReplyText(c, msg, &td.SendMessageOpts{ParseMode: "HTML"})
+	return err
+}
+
+func noThumbHandler(c *td.Client, m *td.Message) error {
+	me := c.Me()
+	if me == nil {
+		return nil
+	}
+	senderID := senderUserID(m)
+	if !isCloneOwnerFor(c, senderID) {
+		_, err := m.ReplyText(c, "❌ Sirf clone owner hi thumbnail ON/OFF kar sakta hai.", nil)
+		return err
+	}
+	arg := strings.ToLower(strings.TrimSpace(Args(m)))
+	cl, _ := db.Instance.GetCloneByID(me.Id)
+	newState := !cl.NoThumb
+	if arg == "on" || arg == "enable" || arg == "disable_thumb" {
+		newState = true
+	} else if arg == "off" || arg == "disable" || arg == "enable_thumb" {
+		newState = false
+	}
+	_ = db.Instance.SetCloneNoThumb(me.Id, newState)
+	if newState {
+		_, err := m.ReplyText(c, "🖼 <b>Thumbnail Disabled (OFF)</b> — Ab stream updates text-only aayenge.", &td.SendMessageOpts{ParseMode: "HTML"})
+		return err
+	}
+	_, err := m.ReplyText(c, "🖼 <b>Thumbnail Enabled (ON)</b> — Ab stream updates ke saath artwork dikhega.", &td.SendMessageOpts{ParseMode: "HTML"})
+	return err
+}
+
 func setThumbHandler(c *td.Client, m *td.Message) error {
 	me := c.Me()
 	if me == nil {
@@ -353,8 +484,7 @@ func setThumbHandler(c *td.Client, m *td.Message) error {
 	}
 	botID := me.Id
 	senderID := senderUserID(m)
-	ownerID := db.Instance.GetCloneOwner(botID)
-	if ownerID != senderID && senderID != config.OwnerId {
+	if !isCloneOwnerFor(c, senderID) {
 		_, err := m.ReplyText(c, "❌ Sirf is clone bot ka owner hi custom thumbnail set kar sakta hai.", nil)
 		return err
 	}
@@ -368,6 +498,7 @@ func setThumbHandler(c *td.Client, m *td.Message) error {
 		return err
 	}
 
+	_ = db.Instance.SetCloneNoThumb(botID, false)
 	if err := db.Instance.SetCloneThumb(botID, imgURL); err != nil {
 		_, err := m.ReplyText(c, "❌ Thumbnail save nahi ho paya.", nil)
 		return err
@@ -383,8 +514,7 @@ func delThumbHandler(c *td.Client, m *td.Message) error {
 	}
 	botID := me.Id
 	senderID := senderUserID(m)
-	ownerID := db.Instance.GetCloneOwner(botID)
-	if ownerID != senderID && senderID != config.OwnerId {
+	if !isCloneOwnerFor(c, senderID) {
 		_, err := m.ReplyText(c, "❌ Sirf is clone bot ka owner hi thumbnail hata sakta hai.", nil)
 		return err
 	}
@@ -401,15 +531,14 @@ func setInfoHandler(c *td.Client, m *td.Message) error {
 	}
 	botID := me.Id
 	senderID := senderUserID(m)
-	ownerID := db.Instance.GetCloneOwner(botID)
-	if ownerID != senderID && senderID != config.OwnerId {
+	if !isCloneOwnerFor(c, senderID) {
 		_, err := m.ReplyText(c, "❌ Sirf is clone bot ka owner hi support links set kar sakta hai.", nil)
 		return err
 	}
 
 	fields := strings.Fields(Args(m))
 	if len(fields) == 0 {
-		_, err := m.ReplyText(c, "Usage: <code>/setinfo https://t.me/SupportGroup https://t.me/UpdatesChannel</code>", &td.SendMessageOpts{ParseMode: "HTML"})
+		_, err := m.ReplyText(c, "Usage: <code>/setinfo https://t.me/BetaBot_Support https://t.me/BetaBot_hub</code>", &td.SendMessageOpts{ParseMode: "HTML"})
 		return err
 	}
 
@@ -420,6 +549,44 @@ func setInfoHandler(c *td.Client, m *td.Message) error {
 	}
 	_ = db.Instance.SetCloneInfo(botID, support, channel)
 	_, err := m.ReplyText(c, "✅ <b>Clone Support & Channel Links Updated!</b>", &td.SendMessageOpts{ParseMode: "HTML"})
+	return err
+}
+
+func setChannelHandler(c *td.Client, m *td.Message) error {
+	me := c.Me()
+	if me == nil {
+		return nil
+	}
+	if !isCloneOwnerFor(c, senderUserID(m)) {
+		_, err := m.ReplyText(c, "❌ Only clone owner can set channel.", nil)
+		return err
+	}
+	ch := strings.TrimSpace(Args(m))
+	if ch == "" {
+		_, err := m.ReplyText(c, "Usage: <code>/setchannel https://t.me/BetaBot_hub</code>", &td.SendMessageOpts{ParseMode: "HTML"})
+		return err
+	}
+	_ = db.Instance.SetCloneInfo(me.Id, "", ch)
+	_, err := m.ReplyText(c, "✅ <b>Clone Update Channel Updated!</b>", &td.SendMessageOpts{ParseMode: "HTML"})
+	return err
+}
+
+func setSupportHandler(c *td.Client, m *td.Message) error {
+	me := c.Me()
+	if me == nil {
+		return nil
+	}
+	if !isCloneOwnerFor(c, senderUserID(m)) {
+		_, err := m.ReplyText(c, "❌ Only clone owner can set support group.", nil)
+		return err
+	}
+	sg := strings.TrimSpace(Args(m))
+	if sg == "" {
+		_, err := m.ReplyText(c, "Usage: <code>/setsupport https://t.me/BetaBot_Support</code>", &td.SendMessageOpts{ParseMode: "HTML"})
+		return err
+	}
+	_ = db.Instance.SetCloneInfo(me.Id, sg, "")
+	_, err := m.ReplyText(c, "✅ <b>Clone Support Group Updated!</b>", &td.SendMessageOpts{ParseMode: "HTML"})
 	return err
 }
 

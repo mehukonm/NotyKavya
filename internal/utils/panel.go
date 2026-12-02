@@ -10,17 +10,14 @@ import (
 	"github.com/AshokShau/gotdbot"
 )
 
-// URLButton builds a URL inline button.
 func URLButton(text, link string) gotdbot.InlineKeyboardButton {
 	return url(text, link, gotdbot.ButtonStylePrimary{})
 }
 
-// CBButton builds a callback inline button with the given style.
 func CBButton(text, data string, style gotdbot.ButtonStyle) gotdbot.InlineKeyboardButton {
 	return cb(text, data, style)
 }
 
-// ProgressBar renders a compact "01:51 ───────●─ -00:12" bar.
 func ProgressBar(played, total int32) string {
 	const slots = 7
 	pos := 0
@@ -48,8 +45,6 @@ func ProgressBar(played, total int32) string {
 	return fmt.Sprintf("%s %s -%s", SecToMin(played), b.String(), SecToMin(rem))
 }
 
-// PanelButtons renders the now-playing keyboard. Everything is on one panel:
-// progress, ▷ II ↻ ‣‣I ▢, -15ˢ 15ˢ+, mute/unmute, autoplay and playlist.
 func PanelButtons(_ string, played, total int32, autoplay bool) *gotdbot.ReplyMarkupInlineKeyboard {
 	apText := "♫ Autoplay • OFF ❌"
 	apStyle := gotdbot.ButtonStyle(gotdbot.ButtonStyleDanger{})
@@ -111,15 +106,17 @@ func formatRequester(user string) string {
 	if u == "" || strings.EqualFold(u, AutoPlay) || strings.EqualFold(u, "autoplay") {
 		return "Autoplay"
 	}
-	// Preserve HTML mention link (<a href="tg://user?id=...">Name</a>) if already formatted
 	if strings.Contains(u, "<a ") && strings.Contains(u, "</a>") {
 		return u
 	}
 	return html.EscapeString(u)
 }
 
-// NowPlayingHTML builds the compact double-blockquote now-playing panel.
 func NowPlayingHTML(song *PlayerCache, status, extra string) string {
+	return NowPlayingHTMLWithThumb(song, status, extra, "")
+}
+
+func NowPlayingHTMLWithThumb(song *PlayerCache, status, extra, customThumb string) string {
 	title := html.EscapeString(shorten(song.Name, 36))
 	if song.URL != "" {
 		title = fmt.Sprintf("<a href='%s'>%s</a>", html.EscapeString(song.URL), title)
@@ -135,8 +132,10 @@ func NowPlayingHTML(song *PlayerCache, status, extra string) string {
 		header = SC("playback activated. | enjoy the music |")
 	}
 
+	imgURL := config.ImgOr(customThumb, config.PlayImg)
+
 	var b strings.Builder
-	fmt.Fprintf(&b, `<img src="%s"/>`, config.ImgOr(config.PlayImg, ""))
+	fmt.Fprintf(&b, `<img src="%s"/>`, imgURL)
 	fmt.Fprintf(&b, "<blockquote><b>%s</b></blockquote>", header)
 	b.WriteString("<blockquote expandable>")
 	fmt.Fprintf(&b, "▫️ <b>%s</b> : %s<br>", SC("melody"), title)

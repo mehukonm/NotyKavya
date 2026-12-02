@@ -17,9 +17,9 @@ type CloneBot struct {
 	Support     string `bson:"support"`
 	Channel     string `bson:"channel"`
 	CustomThumb string `bson:"custom_thumb"`
+	NoThumb     bool   `bson:"nothumb"`
 }
 
-// GetAllClones returns every saved clone bot from the existing MAHI MongoDB collection.
 func (db *Database) GetAllClones() ([]CloneBot, error) {
 	ctx, cancel := db.ctx()
 	defer cancel()
@@ -45,6 +45,7 @@ func (db *Database) GetAllClones() ([]CloneBot, error) {
 			Support:     toString(raw["support"]),
 			Channel:     toString(raw["channel"]),
 			CustomThumb: toString(raw["custom_thumb"]),
+			NoThumb:     toBool(raw["nothumb"]),
 		}
 		if c.Token != "" {
 			out = append(out, c)
@@ -53,7 +54,6 @@ func (db *Database) GetAllClones() ([]CloneBot, error) {
 	return out, nil
 }
 
-// GetCloneByID fetches a single clone bot record by bot_id.
 func (db *Database) GetCloneByID(botID int64) (CloneBot, bool) {
 	ctx, cancel := db.ctx()
 	defer cancel()
@@ -72,10 +72,10 @@ func (db *Database) GetCloneByID(botID int64) (CloneBot, bool) {
 		Support:     toString(raw["support"]),
 		Channel:     toString(raw["channel"]),
 		CustomThumb: toString(raw["custom_thumb"]),
+		NoThumb:     toBool(raw["nothumb"]),
 	}, true
 }
 
-// SaveClone inserts or updates a clone bot record in clonebotdb, cloneownerdb, and clonebotnamedb.
 func (db *Database) SaveClone(c CloneBot) error {
 	ctx, cancel := db.ctx()
 	defer cancel()
@@ -114,7 +114,6 @@ func (db *Database) SaveClone(c CloneBot) error {
 	return nil
 }
 
-// SetCloneThumb updates or clears custom_thumb for a clone bot in clonebotdb.
 func (db *Database) SetCloneThumb(botID int64, thumbURL string) error {
 	ctx, cancel := db.ctx()
 	defer cancel()
@@ -128,7 +127,19 @@ func (db *Database) SetCloneThumb(botID int64, thumbURL string) error {
 	return err
 }
 
-// SetCloneInfo updates support group and/or channel link for a clone bot.
+func (db *Database) SetCloneNoThumb(botID int64, disabled bool) error {
+	ctx, cancel := db.ctx()
+	defer cancel()
+
+	filter := bson.M{"bot_id": bson.M{"$in": bson.A{botID, fmt.Sprintf("%d", botID)}}}
+	_, err := db.DB.Collection("clonebotdb").UpdateOne(
+		ctx,
+		filter,
+		bson.M{"$set": bson.M{"nothumb": disabled}},
+	)
+	return err
+}
+
 func (db *Database) SetCloneInfo(botID int64, support, channel string) error {
 	ctx, cancel := db.ctx()
 	defer cancel()
@@ -148,7 +159,6 @@ func (db *Database) SetCloneInfo(botID int64, support, channel string) error {
 	return err
 }
 
-// GetCloneChats returns served chat IDs for a specific clone bot from chatsc.
 func (db *Database) GetCloneChats(botID int64) []int64 {
 	ctx, cancel := db.ctx()
 	defer cancel()
@@ -173,7 +183,6 @@ func (db *Database) GetCloneChats(botID int64) []int64 {
 	return ids
 }
 
-// DeleteClone removes a clone bot by bot_id.
 func (db *Database) DeleteClone(botID int64) error {
 	ctx, cancel := db.ctx()
 	defer cancel()
@@ -185,7 +194,6 @@ func (db *Database) DeleteClone(botID int64) error {
 	return err
 }
 
-// GetUserClones returns all clones owned by a given user_id.
 func (db *Database) GetUserClones(userID int64) ([]CloneBot, error) {
 	all, err := db.GetAllClones()
 	if err != nil {
@@ -200,7 +208,6 @@ func (db *Database) GetUserClones(userID int64) ([]CloneBot, error) {
 	return owned, nil
 }
 
-// GetCloneOwner returns the owner user_id for a clone bot.
 func (db *Database) GetCloneOwner(botID int64) int64 {
 	ctx, cancel := db.ctx()
 	defer cancel()
@@ -243,3 +250,11 @@ func toString(v interface{}) string {
 	}
 	return strings.TrimSpace(fmt.Sprintf("%v", v))
 }
+
+func toBool(v interface{}) bool {
+	if b, ok := v.(bool); ok {
+		return b
+	}
+	return false
+}
+// END

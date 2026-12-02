@@ -30,18 +30,6 @@ func url(text, link string, style gotdbot.ButtonStyle) gotdbot.InlineKeyboardBut
 	}
 }
 
-// TypeCmdButton puts the command directly into the user's chat input box on tap.
-func TypeCmdButton(label, cmdQuery string) gotdbot.InlineKeyboardButton {
-	return gotdbot.InlineKeyboardButton{
-		Text: Fancy(label),
-		Type: &gotdbot.InlineKeyboardButtonTypeSwitchInline{
-			Query:      cmdQuery,
-			TargetChat: &gotdbot.TargetChatCurrent{},
-		},
-		Style: randomStyle(),
-	}
-}
-
 func randomStyle() gotdbot.ButtonStyle {
 	switch rand.Intn(3) {
 	case 0:
@@ -140,7 +128,7 @@ func hb(label, data string) gotdbot.InlineKeyboardButton {
 	return cb(SC(label), data, randomStyle())
 }
 
-// HelpMenuKeyboard matches the 3-column Meow/MAHI Cloner layout with randomized colors.
+// HelpMenuKeyboard matches the exact 3-column Meow/MAHI Cloner layout with randomized colors.
 func HelpMenuKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
 	return &gotdbot.ReplyMarkupInlineKeyboard{
 		Rows: [][]gotdbot.InlineKeyboardButton{
@@ -154,12 +142,13 @@ func HelpMenuKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
 	}
 }
 
-// BackHelpMenuKeyboard renders optional quick-action buttons + the single wide randomized back button (⟵).
-func BackHelpMenuKeyboard(extraRows ...[]gotdbot.InlineKeyboardButton) *gotdbot.ReplyMarkupInlineKeyboard {
-	rows := make([][]gotdbot.InlineKeyboardButton, 0, len(extraRows)+1)
-	rows = append(rows, extraRows...)
-	rows = append(rows, []gotdbot.InlineKeyboardButton{cb("⟵", "help_all", randomStyle())})
-	return &gotdbot.ReplyMarkupInlineKeyboard{Rows: rows}
+// BackHelpMenuKeyboard renders the single wide randomized back button (⟵) just like Meow Cloner.
+func BackHelpMenuKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
+	return &gotdbot.ReplyMarkupInlineKeyboard{
+		Rows: [][]gotdbot.InlineKeyboardButton{
+			{cb("⟵", "help_all", randomStyle())},
+		},
+	}
 }
 
 func ControlButtons(mode string) *gotdbot.ReplyMarkupInlineKeyboard {

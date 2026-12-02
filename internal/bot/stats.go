@@ -9,7 +9,6 @@
 package bot
 
 import (
-	"istkharmusic/internal/db"
 	"fmt"
 	"os"
 	"runtime"
@@ -17,6 +16,10 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"istkharmusic/internal/config"
+	"istkharmusic/internal/db"
+	"istkharmusic/internal/utils"
 
 	td "github.com/AshokShau/gotdbot"
 	"github.com/shirou/gopsutil/v3/cpu"
@@ -167,6 +170,91 @@ func gatherAppStats() *AppStats {
 
 	return stats
 }
+
+func botStatsLink(c *td.Client) string {
+	me := c.Me()
+	if me == nil {
+		return "<b>Music Bot</b>"
+	}
+	uname := ""
+	if me.Usernames != nil {
+		uname = me.Usernames.EditableUsername
+	}
+	return clickableBotName(me.FirstName, uname)
+}
+
+func statsMainHTML(c *td.Client) string {
+	return fmt.Sprintf(
+		`<img src="%s"/>📸 <b>%s %s.</b>`,
+		config.Img(""),
+		utils.SC("click on the buttons below to check the stats of"),
+		botStatsLink(c),
+	)
+}
+
+func statsGeneralHTML(c *td.Client) string {
+	chats, _ := db.Instance.GetAllChats()
+	users, _ := db.Instance.GetAllUsers()
+	clones, _ := db.Instance.GetAllClones()
+
+	return fmt.Sprintf(
+		`<img src="%s"/>📊 <b>%s %s :</b><br><br>`+
+			`🤖 <b>%s :</b> <code>1</code><br>`+
+			`💬 <b>%s :</b> <code>%d</code><br>`+
+			`👥 <b>%s :</b> <code>%d</code><br>`+
+			`🧬 <b>%s :</b> <code>%d</code> (<code>%d</code> running)<br>`+
+			`📦 <b>%s :</b> <code>41</code><br>`+
+			`⏱ <b>%s :</b> <code>%s</code>`,
+		config.Img(""),
+		botStatsLink(c),
+		utils.SC("stats and information"),
+		utils.SC("assistants"),
+		utils.SC("chats"), len(chats),
+		utils.SC("users"), len(users),
+		utils.SC("cloned bots"), len(clones), RunningClonesCount(),
+		utils.SC("modules"),
+		utils.SC("uptime"), time.Since(startTime).Round(time.Second).String(),
+	)
+}
+
+func statsOverallHTML(c *td.Client) string {
+	stats := gatherAppStats()
+	chats, _ := db.Instance.GetAllChats()
+	users, _ := db.Instance.GetAllUsers()
+
+	appRam := stats.AppMemUsed
+	if stats.MemLimit != "" {
+		appRam = fmt.Sprintf("%s / %s", stats.AppMemUsed, stats.MemLimit)
+	}
+
+	return fmt.Sprintf(
+		`<img src="%s"/>🖥 <b>%s %s :</b><br><br>`+
+			`📦 <b>%s :</b> <code>41</code><br>`+
+			`💻 <b>%s :</b> <code>%s</code><br>`+
+			`💾 <b>%s :</b> <code>%s / %s</code><br>`+
+			`⚙️ <b>%s :</b> <code>%d cores (%s)</code><br>`+
+			`🐹 <b>%s :</b> <code>%s</code><br>`+
+			`📊 <b>%s :</b> <code>%s</code><br>`+
+			`💿 <b>%s :</b> <code>%s / %s</code><br><br>`+
+			`💬 <b>%s :</b> <code>%d</code><br>`+
+			`👥 <b>%s :</b> <code>%d</code><br>`+
+			`🧵 <b>%s :</b> <code>%d</code>`,
+		config.Img(""),
+		botStatsLink(c),
+		utils.SC("stats and information"),
+		utils.SC("modules"),
+		utils.SC("platform"), runtime.GOOS,
+		utils.SC("system ram"), stats.SystemMemUsed, stats.SystemMemTotal,
+		utils.SC("cpu"), stats.CPUCores, stats.SystemCPU,
+		utils.SC("go version"), stats.GoVersion,
+		utils.SC("bot ram"), appRam,
+		utils.SC("storage"), stats.DiskUsed, stats.DiskTotal,
+		utils.SC("served chats"), len(chats),
+		utils.SC("served users"), len(users),
+		utils.SC("goroutines"), stats.Goroutines,
+	)
+}
+
 func statsHandler(c *td.Client, m *td.Message) error {
 	deleteCmd(c, m)
 
@@ -174,66 +262,31 @@ func statsHandler(c *td.Client, m *td.Message) error {
 		return td.EndGroups
 	}
 
-	msg := m
-	sysMsg, err := msg.ReplyText(c, "Collecting system statistics...", nil)
-	if err != nil {
-		return err
+	rich := &td.InputRichMessage{Source: &td.RichMessageSourceHtml{Text: statsMainHTML(c)}}
+	if _, err := m.ReplyRichMessage(c, rich, &td.SendMessageOpts{ReplyMarkup: utils.StatsMainKeyboard()}); err != nil {
+		_, err2 := m.ReplyText(c, statsGeneralHTML(c), &td.SendMessageOpts{ParseMode: "HTML", ReplyMarkup: utils.StatsBackKeyboard()})
+		return err2
+	}
+	return nil
+}
+
+func statsCallbackHandler(c *td.Client, cb *td.UpdateNewCallbackQuery) error {
+	data := cb.DataString()
+	edit := func(text string, markup *td.ReplyMarkupInlineKeyboard) {
+		rich := &td.InputRichMessage{Source: &td.RichMessageSourceHtml{Text: text}}
+		_, _ = c.EditRichMessage(cb.ChatId, cb.MessageId, rich, &td.EditRichMessageOpts{ReplyMarkup: markup})
 	}
 
-	stats := gatherAppStats()
-
-	chats, _ := db.Instance.GetAllChats()
-	users, _ := db.Instance.GetAllUsers()
-
-	memLine := fmt.Sprintf("• Ram usage: %s\n", stats.AppMemUsed)
-	if stats.MemLimit != "" {
-		memLine = fmt.Sprintf("• Ram usage: %s | %s\n", stats.AppMemUsed, stats.MemLimit)
+	switch data {
+	case "stats_main":
+		_ = cb.Answer(c, "Stats Menu", nil)
+		edit(statsMainHTML(c), utils.StatsMainKeyboard())
+	case "stats_general":
+		_ = cb.Answer(c, "General Stats", nil)
+		edit(statsGeneralHTML(c), utils.StatsBackKeyboard())
+	case "stats_overall":
+		_ = cb.Answer(c, "Overall Stats", nil)
+		edit(statsOverallHTML(c), utils.StatsBackKeyboard())
 	}
-
-	text := fmt.Sprintf(
-		"<b>%s — Runtime Status</b>\n"+
-			"────────────────────────────────────\n\n"+
-			"<b>System</b>\n"+
-			"• CPU usage: %s (%d cores)\n"+
-			"• Ram usage: %s | %s\n"+
-			"• Storage: %s | %s\n\n"+
-			"<b>Application</b>\n"+
-			"• Uptime: %s\n"+
-			"• Goroutines: %d\n"+
-			"• Go Version: %s\n"+
-			"• CPU usage: %s\n"+
-			"%s"+
-			"• Heap: %s\n"+
-			"• GC Runs: %d (pause %s)\n\n"+
-			"<b>Database</b>\n"+
-			"• Chats: %d\n"+
-			"• Users: %d\n\n"+
-			"────────────────────────────────────",
-
-		c.Me().FirstName,
-
-		stats.SystemCPU,
-		stats.CPUCores,
-		stats.SystemMemUsed,
-		stats.SystemMemTotal,
-		stats.DiskUsed,
-		stats.DiskTotal,
-
-		stats.Uptime,
-		stats.Goroutines,
-		stats.GoVersion,
-		stats.AppCPU,
-
-		memLine,
-
-		stats.AppHeap,
-		stats.GCCount,
-		stats.GCPause,
-
-		len(chats),
-		len(users),
-	)
-
-	_, _ = sysMsg.EditText(c, text, &td.EditMessageTextOpts{ParseMode: "HTML"})
 	return nil
 }

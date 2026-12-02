@@ -133,7 +133,11 @@ func LoadModules(c *td.Client, cancelCleanup func(int64)) {
 	on("clonecast", cloneBroadcastHandler)
 	on("setthumb", setThumbHandler)
 	on("delthumb", delThumbHandler)
+	on("nothumb", noThumbHandler)
 	on("setinfo", setInfoHandler)
+	on("setchannel", setChannelHandler)
+	on("setsupport", setSupportHandler)
+	on("botinfo", botInfoHandler)
 
 	c.OnUpdateNewCallbackQuery(helpCallbackHandler, callbackquery.Prefix("help_"))
 	c.OnUpdateNewCallbackQuery(playCallbackHandler, callbackquery.Prefix("play_"))
@@ -155,6 +159,7 @@ func LoadModules(c *td.Client, cancelCleanup func(int64)) {
 		{Command: "myclone", Description: "List your cloned bots"},
 		{Command: "setthumb", Description: "Set custom player thumbnail"},
 		{Command: "delthumb", Description: "Remove custom player thumbnail"},
+		{Command: "nothumb", Description: "Toggle player thumbnail ON/OFF"},
 		{Command: "setinfo", Description: "Set custom support & channel links"},
 		{Command: "play", Description: "Play audio in voice chat"},
 		{Command: "vplay", Description: "Play video in voice chat"},
@@ -241,10 +246,15 @@ func LoadCloneModules(c *td.Client, cancelCleanup func(int64)) {
 	on("myplaylists", myPlaylistsHandler)
 	on("myplist", myPlaylistsHandler)
 
-	// Clone Owner Customization Commands
+	// Clone Bot Redirect (/clone -> @clone_MUSICrobot) & Owner Settings Commands
+	on("clone", cloneCommandHandler)
+	on("botinfo", botInfoHandler)
 	on("setthumb", setThumbHandler)
 	on("delthumb", delThumbHandler)
+	on("nothumb", noThumbHandler)
 	on("setinfo", setInfoHandler)
+	on("setchannel", setChannelHandler)
+	on("setsupport", setSupportHandler)
 
 	c.OnUpdateNewCallbackQuery(helpCallbackHandler, callbackquery.Prefix("help_"))
 	c.OnUpdateNewCallbackQuery(playCallbackHandler, callbackquery.Prefix("play_"))
@@ -261,10 +271,12 @@ func LoadCloneModules(c *td.Client, cancelCleanup func(int64)) {
 	_, _ = c.SetCommands([]td.BotCommand{
 		{Command: "start", Description: "Start the music bot"},
 		{Command: "help", Description: "Open help & commands menu"},
+		{Command: "clone", Description: "Clone your own bot via @clone_MUSICrobot"},
 		{Command: "play", Description: "Play audio in voice chat"},
 		{Command: "vplay", Description: "Play video in voice chat"},
 		{Command: "skip", Description: "Skip current track"},
 		{Command: "stop", Description: "Stop playback & clear queue"},
+		{Command: "nothumb", Description: "Toggle player thumbnail ON/OFF"},
 		{Command: "setthumb", Description: "Set custom player thumbnail"},
 		{Command: "delthumb", Description: "Remove custom player thumbnail"},
 		{Command: "setinfo", Description: "Set custom support & channel links"},

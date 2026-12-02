@@ -16,6 +16,21 @@ type helpCat struct {
 	Content string
 }
 
+func formatCmdHTML(raw string) string {
+	if !strings.Contains(raw, "/") {
+		return html.EscapeString(raw)
+	}
+	parts := strings.Fields(raw)
+	for i, p := range parts {
+		if strings.HasPrefix(p, "/") {
+			parts[i] = "<code>" + html.EscapeString(p) + "</code>"
+		} else {
+			parts[i] = html.EscapeString(p)
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
 func helpSection(title, note string, rows ...[2]string) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, `<img src="%s"/>`, config.Img(""))
@@ -28,7 +43,7 @@ func helpSection(title, note string, rows ...[2]string) string {
 		if i > 0 {
 			sb.WriteString("<br>")
 		}
-		fmt.Fprintf(&sb, "➻ %s : %s", html.EscapeString(r[0]), html.EscapeString(utils.SC(r[1])))
+		fmt.Fprintf(&sb, "➻ %s : %s", formatCmdHTML(r[0]), html.EscapeString(utils.SC(r[1])))
 	}
 	sb.WriteString("</blockquote>")
 	return sb.String()
@@ -38,7 +53,7 @@ func helpHomeHTML() string {
 	return fmt.Sprintf(`<img src="%s"/>`, config.Img("")) +
 		"<blockquote><b>🔮 " + utils.SC("explore the complete command index below") + "</b></blockquote>" +
 		"<blockquote><b>• " + utils.SC("access expert technical guidance & real-time support") + "</b></blockquote>" +
-		"<blockquote><b>• " + utils.SC("execute all commands using standard prefix") + " ➜</b></blockquote>"
+		"<blockquote><b>• " + utils.SC("execute all commands using standard prefix") + " ➜ <code>/</code></b></blockquote>"
 }
 
 func helpMenuMarkupFor(c *td.Client, userID int64) *td.ReplyMarkupInlineKeyboard {
@@ -74,50 +89,50 @@ func cloneSettingsCategories() map[string]helpCat {
 		"help_cset_manage": {
 			Title: "Bot Management",
 			Content: img + "<blockquote><b>🛠 <u>" + utils.SC("bot management :") + "</u></b><br><br>" +
-				"/clone – " + utils.SC("clone your own bot.") + "<br>" +
-				"/botinfo – " + utils.SC("view clone info.") + "<br>" +
-				"/delclone – " + utils.SC("delete your clone bot.") + "<br><br>" +
-				"/setchannel – " + utils.SC("add your own channel.") + "<br>" +
-				"/setsupport – " + utils.SC("add support group.") + "<br>" +
-				"/setinfo – " + utils.SC("set support & channel links.") + "</blockquote>",
+				"<code>/clone</code> – " + utils.SC("clone your own bot.") + "<br>" +
+				"<code>/botinfo</code> – " + utils.SC("view clone info.") + "<br>" +
+				"<code>/delclone</code> – " + utils.SC("delete your clone bot.") + "<br><br>" +
+				"<code>/setchannel</code> – " + utils.SC("add your own channel.") + "<br>" +
+				"<code>/setsupport</code> – " + utils.SC("add support group.") + "<br>" +
+				"<code>/setinfo</code> – " + utils.SC("set support & channel links.") + "</blockquote>",
 		},
 		"help_cset_start": {
 			Title: "Start & Thumbnail",
 			Content: img + "<blockquote><b>🖼 <u>" + utils.SC("start & thumbnail settings :") + "</u></b><br><br>" +
-				"/start – " + utils.SC("open bot start panel.") + "<br>" +
-				"/setthumb – " + utils.SC("set custom player thumbnail.") + "<br>" +
-				"/delthumb – " + utils.SC("reset player thumbnail.") + "<br>" +
-				"/nothumb – " + utils.SC("toggle artwork thumbnail on / off.") + "</blockquote>",
+				"<code>/start</code> – " + utils.SC("open bot start panel.") + "<br>" +
+				"<code>/setthumb</code> – " + utils.SC("set custom player thumbnail.") + "<br>" +
+				"<code>/delthumb</code> – " + utils.SC("reset player thumbnail.") + "<br>" +
+				"<code>/nothumb</code> – " + utils.SC("toggle artwork thumbnail on / off.") + "</blockquote>",
 		},
 		"help_cset_ping": {
 			Title: "Ping Settings",
 			Content: img + "<blockquote><b>🏓 <u>" + utils.SC("ping settings :") + "</u></b><br><br>" +
-				"/ping – " + utils.SC("check bot ping.") + "<br><br>" +
+				"<code>/ping</code> – " + utils.SC("check bot ping.") + "<br><br>" +
 				"<b><u>" + utils.SC("single (replace) :") + "</u></b><br>" +
-				"/setthumb – " + utils.SC("set custom image.") + "<br>" +
-				"/delthumb – " + utils.SC("delete custom image.") + "</blockquote>",
+				"<code>/setthumb</code> – " + utils.SC("set custom image.") + "<br>" +
+				"<code>/delthumb</code> – " + utils.SC("delete custom image.") + "</blockquote>",
 		},
 		"help_cset_play": {
 			Title: "Play Mode",
 			Content: img + "<blockquote><b>🔍 <u>" + utils.SC("play & search mode :") + "</u></b><br><br>" +
-				"/playmode – " + utils.SC("control who can use /play cmd.") + "<br>" +
-				"/cmddelete – " + utils.SC("toggle auto command deletion.") + "<br>" +
-				"/autoplay – " + utils.SC("toggle autoplay mode.") + "<br>" +
-				"/settings – " + utils.SC("open full group play settings.") + "</blockquote>",
+				"<code>/playmode</code> – " + utils.SC("control who can use /play cmd.") + "<br>" +
+				"<code>/cmddelete</code> – " + utils.SC("toggle auto command deletion.") + "<br>" +
+				"<code>/autoplay</code> – " + utils.SC("toggle autoplay mode.") + "<br>" +
+				"<code>/settings</code> – " + utils.SC("open full group play settings.") + "</blockquote>",
 		},
 		"help_cset_logger": {
 			Title: "Logger Settings",
 			Content: img + "<blockquote><b>🪵 <u>" + utils.SC("logger settings :") + "</u></b><br><br>" +
-				"/vclogger – " + utils.SC("enable/disable vc join/leave logger.") + "<br>" +
-				"/vcstatus – " + utils.SC("check vc & logger status.") + "</blockquote>",
+				"<code>/vclogger</code> – " + utils.SC("enable/disable vc join/leave logger.") + "<br>" +
+				"<code>/vcstatus</code> – " + utils.SC("check vc & logger status.") + "</blockquote>",
 		},
 		"help_cset_buttons": {
 			Title: "Button & Rename Settings",
 			Content: img + "<blockquote><b>🔘 <u>" + utils.SC("button & rename settings :") + "</u></b><br><br>" +
 				"<b><u>" + utils.SC("custom links & buttons :") + "</u></b><br>" +
-				"/setsupport – " + utils.SC("set custom support button link.") + "<br>" +
-				"/setchannel – " + utils.SC("set custom channel button link.") + "<br>" +
-				"/setinfo – " + utils.SC("set both support & channel links.") + "</blockquote>",
+				"<code>/setsupport</code> – " + utils.SC("set custom support button link.") + "<br>" +
+				"<code>/setchannel</code> – " + utils.SC("set custom channel button link.") + "<br>" +
+				"<code>/setinfo</code> – " + utils.SC("set both support & channel links.") + "</blockquote>",
 		},
 	}
 }
@@ -128,19 +143,19 @@ func getHelpCategories() map[string]helpCat {
 			Title: "Clone Feature",
 			Content: fmt.Sprintf(`<img src="%s"/>`, config.Img("")) +
 				"⦿ <b><u>" + utils.SC("clone commands :") + "</u></b><br><blockquote expandable>" +
-				"➻ /clone [" + utils.SC("bot_token") + "] : " + utils.SC("clone your own bot using the token from @BotFather.") + "<br>" +
-				"➻ /delclone  /rmbot [" + utils.SC("bot_id") + "] : " + utils.SC("remove one of your cloned bots.") + "<br>" +
-				"➻ /myclone  /mybot : " + utils.SC("check the bots you have cloned.") + "<br>" +
-				"➻ /setthumb [" + utils.SC("image_url") + "] : " + utils.SC("set custom player thumbnail on your clone bot.") + "<br>" +
-				"➻ /delthumb : " + utils.SC("remove custom player thumbnail.") + "<br>" +
-				"➻ /nothumb : " + utils.SC("toggle player thumbnail on or off.") + "<br>" +
-				"➻ /setinfo [" + utils.SC("group") + "] [" + utils.SC("channel") + "] : " + utils.SC("set custom support group & channel.") +
+				"➻ <code>/clone</code> [" + utils.SC("bot_token") + "] : " + utils.SC("clone your own bot using the token from @BotFather.") + "<br>" +
+				"➻ <code>/delclone</code>  <code>/rmbot</code> [" + utils.SC("bot_id") + "] : " + utils.SC("remove one of your cloned bots.") + "<br>" +
+				"➻ <code>/myclone</code>  <code>/mybot</code> : " + utils.SC("check the bots you have cloned.") + "<br>" +
+				"➻ <code>/setthumb</code> [" + utils.SC("image_url") + "] : " + utils.SC("set custom player thumbnail on your clone bot.") + "<br>" +
+				"➻ <code>/delthumb</code> : " + utils.SC("remove custom player thumbnail.") + "<br>" +
+				"➻ <code>/nothumb</code> : " + utils.SC("toggle player thumbnail on or off.") + "<br>" +
+				"➻ <code>/setinfo</code> [" + utils.SC("group") + "] [" + utils.SC("channel") + "] : " + utils.SC("set custom support group & channel.") +
 				"</blockquote>⦿ <b><u>" + utils.SC("for owners & sudoers :") + "</u></b><br><blockquote expandable>" +
-				"➻ /cloned : " + utils.SC("check how many bots have been cloned.") + "<br>" +
-				"➻ /totalbots : " + utils.SC("view the total number of cloned bots.") + "<br>" +
-				"➻ /clonedinfo : " + utils.SC("view detailed information about all cloned bots.") + "<br>" +
-				"➻ /delallclone : " + utils.SC("delete all clone databases and bots.") + "<br>" +
-				"➻ /clonecast : " + utils.SC("broadcast replied message across all clone groups.") +
+				"➻ <code>/cloned</code> : " + utils.SC("check how many bots have been cloned.") + "<br>" +
+				"➻ <code>/totalbots</code> : " + utils.SC("view the total number of cloned bots.") + "<br>" +
+				"➻ <code>/clonedinfo</code> : " + utils.SC("view detailed information about all cloned bots.") + "<br>" +
+				"➻ <code>/delallclone</code> : " + utils.SC("delete all clone databases and bots.") + "<br>" +
+				"➻ <code>/clonecast</code> : " + utils.SC("broadcast replied message across all clone groups.") +
 				"</blockquote>",
 		},
 		"help_admin": {
@@ -325,4 +340,3 @@ func helpCallbackHandler(c *td.Client, cb *td.UpdateNewCallbackQuery) error {
 	_ = cb.Answer(c, "Unknown help category.", &td.CallbackAnswerOpts{ShowAlert: true})
 	return nil
 }
-// END

@@ -1,18 +1,11 @@
-/*
-  * IstkharMusic - Telegram Music Bot (by TEAM-ISTKHAR)
- *  Copyright (c) 2025-2026 Ashok Shau
- *
- *  Licensed under GNU GPL v3
- *  See https://github.com/TEAM-ISTKHAR/IstkharMusic
- */
-
 package utils
 
 import (
-	"istkharmusic/internal/config"
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
+	"istkharmusic/internal/config"
+	"math/rand"
 
 	"github.com/AshokShau/gotdbot"
 )
@@ -34,6 +27,17 @@ func url(text, link string, style gotdbot.ButtonStyle) gotdbot.InlineKeyboardBut
 			Url: link,
 		},
 		Style: style,
+	}
+}
+
+func randomStyle() gotdbot.ButtonStyle {
+	switch rand.Intn(3) {
+	case 0:
+		return gotdbot.ButtonStylePrimary{}
+	case 1:
+		return gotdbot.ButtonStyleSuccess{}
+	default:
+		return gotdbot.ButtonStyleDanger{}
 	}
 }
 
@@ -121,27 +125,28 @@ func SettingsKeyboard(playMode, adminMode string, cmdDelete bool, language strin
 }
 
 func hb(label, data string) gotdbot.InlineKeyboardButton {
-	return cb(SC(label), data, gotdbot.ButtonStyleDefault{})
+	return cb(SC(label), data, randomStyle())
 }
 
+// HelpMenuKeyboard matches the 3-column Meow/MAHI Cloner layout with randomized colors.
 func HelpMenuKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
 	return &gotdbot.ReplyMarkupInlineKeyboard{
 		Rows: [][]gotdbot.InlineKeyboardButton{
-			{hb("admin", "help_admin"), hb("auth", "help_auth"), hb("play", "help_play")},
-			{hb("autoplay", "help_autoplay"), hb("playlist", "help_playlist"), hb("loop", "help_loop")},
-			{hb("vc logger", "help_vclogger"), hb("restrictor", "help_restrictor"), hb("approve", "help_approve")},
-			{hb("language", "help_language"), hb("ping", "help_ping"), hb("stats", "help_stats")},
-			{hb("sudoers", "help_sudoers"), hb("blacklist", "help_blacklist")},
-			{HomeBtn, CloseBtn},
+			{hb("admin", "help_admin"), hb("auth", "help_auth"), hb("b-cast", "help_bcast")},
+			{hb("play", "help_play"), hb("sudo", "help_sudoers"), hb("restrict", "help_restrictor")},
+			{hb("thumbnail", "help_thumb"), hb("start", "help_ping"), hb("autoplay", "help_autoplay")},
+			{hb("playlist", "help_playlist"), hb("vc-logs", "help_vclogger"), hb("inline", "help_inline")},
+			{cb(SC("clone feature"), "help_clone", gotdbot.ButtonStyleSuccess{})},
+			{cb("⟵", "help_back", randomStyle())},
 		},
 	}
 }
 
+// BackHelpMenuKeyboard renders the single wide randomized back button (⟵).
 func BackHelpMenuKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
 	return &gotdbot.ReplyMarkupInlineKeyboard{
 		Rows: [][]gotdbot.InlineKeyboardButton{
-			{cb("⟵ "+SC("back"), "help_all", gotdbot.ButtonStylePrimary{}), HomeBtn},
-			{CloseBtn},
+			{cb("⟵", "help_all", randomStyle())},
 		},
 	}
 }
@@ -156,7 +161,6 @@ func ControlButtons(mode string) *gotdbot.ReplyMarkupInlineKeyboard {
 	addToPlaylistBtn := cb("➕", "play_add_to_list", gotdbot.ButtonStylePrimary{})
 
 	switch mode {
-
 	case "play":
 		return &gotdbot.ReplyMarkupInlineKeyboard{
 			Rows: [][]gotdbot.InlineKeyboardButton{
@@ -164,7 +168,6 @@ func ControlButtons(mode string) *gotdbot.ReplyMarkupInlineKeyboard {
 				{addToPlaylistBtn, CloseBtn},
 			},
 		}
-
 	case "pause":
 		return &gotdbot.ReplyMarkupInlineKeyboard{
 			Rows: [][]gotdbot.InlineKeyboardButton{
@@ -172,7 +175,6 @@ func ControlButtons(mode string) *gotdbot.ReplyMarkupInlineKeyboard {
 				{CloseBtn},
 			},
 		}
-
 	case "resume":
 		return &gotdbot.ReplyMarkupInlineKeyboard{
 			Rows: [][]gotdbot.InlineKeyboardButton{
@@ -180,7 +182,6 @@ func ControlButtons(mode string) *gotdbot.ReplyMarkupInlineKeyboard {
 				{CloseBtn},
 			},
 		}
-
 	case "mute":
 		return &gotdbot.ReplyMarkupInlineKeyboard{
 			Rows: [][]gotdbot.InlineKeyboardButton{
@@ -188,7 +189,6 @@ func ControlButtons(mode string) *gotdbot.ReplyMarkupInlineKeyboard {
 				{CloseBtn},
 			},
 		}
-
 	case "unmute":
 		return &gotdbot.ReplyMarkupInlineKeyboard{
 			Rows: [][]gotdbot.InlineKeyboardButton{
@@ -196,7 +196,6 @@ func ControlButtons(mode string) *gotdbot.ReplyMarkupInlineKeyboard {
 				{CloseBtn},
 			},
 		}
-
 	default:
 		return &gotdbot.ReplyMarkupInlineKeyboard{
 			Rows: [][]gotdbot.InlineKeyboardButton{
@@ -234,8 +233,6 @@ func QueueMarkup(trackID string) *gotdbot.ReplyMarkupInlineKeyboard {
 	}
 }
 
-// PlayNowCallbackData keeps Telegram remote file IDs within the 64-byte callback
-// limit without changing the original IDs needed for downloading queued files.
 func PlayNowCallbackData(trackID string) string {
 	data := "play_now_" + trackID
 	if len(data) <= 64 {
@@ -244,3 +241,4 @@ func PlayNowCallbackData(trackID string) string {
 	hash := sha256.Sum256([]byte(trackID))
 	return "play_now_hash_" + base64.RawURLEncoding.EncodeToString(hash[:])
 }
+// END

@@ -137,10 +137,8 @@ func hb(label, data string) gotdbot.InlineKeyboardButton {
 	return cb(SC(label), data, randomStyle())
 }
 
-// HelpMenuKeyboardFor renders the 3-column Meow/MAHI Cloner menu:
-// - Main bot: shows CLONE FEATURE
-// - Clone bot (owner): shows ⚙️ CLONE SETTINGS
-// - Clone bot (other users): hides clone button
+// HelpMenuKeyboardFor keeps the exact 3-column layout, names, colors, and callback data,
+// while preventing tall emoji line-height expansion so rows stay compact.
 func HelpMenuKeyboardFor(isMainBot, isCloneOwner bool) *gotdbot.ReplyMarkupInlineKeyboard {
 	rows := [][]gotdbot.InlineKeyboardButton{
 		{hb("admin", "help_admin"), hb("auth", "help_auth"), hb("b-cast", "help_bcast")},
@@ -151,15 +149,18 @@ func HelpMenuKeyboardFor(isMainBot, isCloneOwner bool) *gotdbot.ReplyMarkupInlin
 	if isMainBot {
 		rows = append(rows, []gotdbot.InlineKeyboardButton{
 			cb(SC("clone feature"), "help_clone", gotdbot.ButtonStyleSuccess{}),
+			cb("←", "help_back", randomStyle()),
 		})
 	} else if isCloneOwner {
 		rows = append(rows, []gotdbot.InlineKeyboardButton{
-			cb("⚙️ "+SC("clone settings"), "help_cset_main", gotdbot.ButtonStylePrimary{}),
+			cb(SC("clone settings"), "help_cset_main", gotdbot.ButtonStylePrimary{}),
+			cb("←", "help_back", randomStyle()),
+		})
+	} else {
+		rows = append(rows, []gotdbot.InlineKeyboardButton{
+			cb("←", "help_back", randomStyle()),
 		})
 	}
-	rows = append(rows, []gotdbot.InlineKeyboardButton{
-		cb("⟵", "help_back", randomStyle()),
-	})
 	return &gotdbot.ReplyMarkupInlineKeyboard{Rows: rows}
 }
 
@@ -175,7 +176,7 @@ func CloneSettingsMenuKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
 			{cb(SC("start"), "help_cset_start", randomStyle()), cb(SC("ping"), "help_cset_ping", randomStyle())},
 			{cb(SC("play mode"), "help_cset_play", randomStyle()), cb(SC("logger"), "help_cset_logger", randomStyle())},
 			{cb(SC("buttons & rename"), "help_cset_buttons", randomStyle())},
-			{cb("🔙 "+SC("back")+" 🔙", "help_all", randomStyle())},
+			{cb("← "+SC("back")+" ←", "help_all", randomStyle())},
 		},
 	}
 }
@@ -184,7 +185,7 @@ func CloneSettingsMenuKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
 func BackCloneSettingsKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
 	return &gotdbot.ReplyMarkupInlineKeyboard{
 		Rows: [][]gotdbot.InlineKeyboardButton{
-			{cb("🔙 "+SC("back")+" 🔙", "help_cset_main", randomStyle())},
+			{cb("← "+SC("back")+" ←", "help_cset_main", randomStyle())},
 		},
 	}
 }
@@ -192,7 +193,7 @@ func BackCloneSettingsKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
 func BackHelpMenuKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
 	return &gotdbot.ReplyMarkupInlineKeyboard{
 		Rows: [][]gotdbot.InlineKeyboardButton{
-			{cb("⟵", "help_all", randomStyle())},
+			{cb("←", "help_all", randomStyle())},
 		},
 	}
 }
@@ -251,6 +252,7 @@ func ControlButtons(mode string) *gotdbot.ReplyMarkupInlineKeyboard {
 	}
 }
 
+// AddMeMarkup renders the compact 2x2 start panel buttons (Add Me | Help, Updates | Support).
 func AddMeMarkup(username string) *gotdbot.ReplyMarkupInlineKeyboard {
 	addMeBtn := url(
 		"✚ "+SC("add me")+" ✚",

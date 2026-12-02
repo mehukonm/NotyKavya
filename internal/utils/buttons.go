@@ -42,8 +42,8 @@ func randomStyle() gotdbot.ButtonStyle {
 }
 
 var CloseBtn = cb(SC("close"), "vcplay_close", gotdbot.ButtonStyleDanger{})
-var HomeBtn = cb("🏠 "+SC("home"), "help_back", gotdbot.ButtonStylePrimary{})
-var HelpBtn = cb("📚 "+SC("help"), "help_all", gotdbot.ButtonStyleSuccess{})
+var HomeBtn = cb(SC("home"), "help_back", gotdbot.ButtonStylePrimary{})
+var HelpBtn = cb(SC("help & commands"), "help_all", gotdbot.ButtonStylePrimary{})
 var UserBtn = cb("Users", "help_user", gotdbot.ButtonStyleDefault{})
 var AdminBtn = cb("Admins", "help_admin", gotdbot.ButtonStyleDefault{})
 var OwnerBtn = cb("Owner", "help_owner", gotdbot.ButtonStyleDefault{})
@@ -51,8 +51,8 @@ var DevsBtn = cb("Devs", "help_devs", gotdbot.ButtonStyleDefault{})
 var PlaylistBtn = cb("Playlist", "help_playlist", gotdbot.ButtonStyleDefault{})
 var AutoplayBtn = cb("Autoplay", "help_autoplay", gotdbot.ButtonStyleDefault{})
 
-var channelBtn = url("📢 "+SC("updates"), config.SupportChannel, gotdbot.ButtonStylePrimary{})
-var groupBtn = url("💬 "+SC("support"), config.SupportGroup, gotdbot.ButtonStylePrimary{})
+var channelBtn = url(SC("updates"), config.SupportChannel, gotdbot.ButtonStylePrimary{})
+var groupBtn = url(SC("support"), config.SupportGroup, gotdbot.ButtonStylePrimary{})
 
 func SupportKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
 	return &gotdbot.ReplyMarkupInlineKeyboard{
@@ -137,8 +137,7 @@ func hb(label, data string) gotdbot.InlineKeyboardButton {
 	return cb(SC(label), data, randomStyle())
 }
 
-// HelpMenuKeyboardFor keeps the exact 3-column layout, names, colors, and callback data,
-// while preventing tall emoji line-height expansion so rows stay compact.
+// HelpMenuKeyboardFor keeps the compact 3-column layout and puts Clone Feature + Back on one line.
 func HelpMenuKeyboardFor(isMainBot, isCloneOwner bool) *gotdbot.ReplyMarkupInlineKeyboard {
 	rows := [][]gotdbot.InlineKeyboardButton{
 		{hb("admin", "help_admin"), hb("auth", "help_auth"), hb("b-cast", "help_bcast")},
@@ -168,7 +167,7 @@ func HelpMenuKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
 	return HelpMenuKeyboardFor(true, false)
 }
 
-// CloneSettingsMenuKeyboard renders the Meow/MAHI Clone Feature Settings panel.
+// CloneSettingsMenuKeyboard renders the compact Clone Feature Settings panel.
 func CloneSettingsMenuKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
 	return &gotdbot.ReplyMarkupInlineKeyboard{
 		Rows: [][]gotdbot.InlineKeyboardButton{
@@ -252,17 +251,18 @@ func ControlButtons(mode string) *gotdbot.ReplyMarkupInlineKeyboard {
 	}
 }
 
-// AddMeMarkup renders the compact 2x2 start panel buttons (Add Me | Help, Updates | Support).
+// AddMeMarkup renders the compact Meow-style start panel buttons without tall emojis.
 func AddMeMarkup(username string) *gotdbot.ReplyMarkupInlineKeyboard {
 	addMeBtn := url(
-		"✚ "+SC("add me")+" ✚",
+		"✚ "+SC("add me to your chat")+" ✚",
 		fmt.Sprintf("https://t.me/%s?startgroup=true", username),
 		gotdbot.ButtonStylePrimary{},
 	)
 
 	return &gotdbot.ReplyMarkupInlineKeyboard{
 		Rows: [][]gotdbot.InlineKeyboardButton{
-			{addMeBtn, HelpBtn},
+			{addMeBtn},
+			{HelpBtn},
 			{channelBtn, groupBtn},
 		},
 	}
@@ -288,4 +288,3 @@ func PlayNowCallbackData(trackID string) string {
 	hash := sha256.Sum256([]byte(trackID))
 	return "play_now_hash_" + base64.RawURLEncoding.EncodeToString(hash[:])
 }
-// END

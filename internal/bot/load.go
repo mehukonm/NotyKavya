@@ -151,7 +151,7 @@ func LoadModules(c *td.Client, cancelCleanup func(int64)) {
 	c.OnUpdateNewChat(handleNewChat, nil)
 	c.OnUpdateNewMessage(handleVoiceChatMessage, nil)
 
-	_, _ = c.SetCommands([]td.BotCommand{
+	_ = c.SetCommands([]td.BotCommand{
 		{Command: "start", Description: "Start the bot"},
 		{Command: "help", Description: "Open help & commands menu"},
 		{Command: "clone", Description: "Clone your own music bot (/clone token)"},
@@ -268,7 +268,7 @@ func LoadCloneModules(c *td.Client, cancelCleanup func(int64)) {
 	c.OnUpdateNewChat(handleNewChat, nil)
 	c.OnUpdateNewMessage(handleVoiceChatMessage, nil)
 
-	_, _ = c.SetCommands([]td.BotCommand{
+	_ = c.SetCommands([]td.BotCommand{
 		{Command: "start", Description: "Start the music bot"},
 		{Command: "help", Description: "Open help & commands menu"},
 		{Command: "clone", Description: "Clone your own bot via @clone_MUSICrobot"},

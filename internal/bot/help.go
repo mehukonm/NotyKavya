@@ -1,11 +1,3 @@
-/*
-  * IstkharMusic - Telegram Music Bot (by TEAM-ISTKHAR)
- *  Copyright (c) 2025-2026 Ashok Shau
- *
- *  Licensed under GNU GPL v3
- *  See https://github.com/TEAM-ISTKHAR/IstkharMusic
- */
-
 package bot
 
 import (
@@ -23,8 +15,6 @@ type helpCat struct {
 	Content string
 }
 
-// kavyaSection renders one help page in the Kavya style: an underlined title
-// and an expandable quote with one "➻ /command : description" line per command.
 func kavyaSection(title, intro string, rows ...[2]string) string {
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "⦿ <b><u>%s :</u></b>\n\n<blockquote expandable>", utils.SC(title))
@@ -38,21 +28,17 @@ func kavyaSection(title, intro string, rows ...[2]string) string {
 	return sb.String()
 }
 
-// helpHomeHTML is the top page of the help menu.
 func helpHomeHTML() string {
 	return "<blockquote><b>🔮 " + utils.SC("explore the complete command index below") + "</b></blockquote>" +
 		"\n\n<blockquote><b>• " + utils.SC("execute all commands using standard prefix") + " ➜</b> <code>/</code></blockquote>"
 }
 
-// sendHelpHome posts the help menu as a rich message.
 func sendHelpHome(c *td.Client, m *td.Message) error {
 	rich := &td.InputRichMessage{Source: &td.RichMessageSourceHtml{Text: helpHomeHTML()}}
 	_, err := m.ReplyRichMessage(c, rich, &td.SendMessageOpts{ReplyMarkup: utils.HelpMenuKeyboard()})
 	return err
 }
 
-// helpCommandHandler handles /help. In private it opens the menu; in groups it
-// points the user to the bot's private chat.
 func helpCommandHandler(c *td.Client, m *td.Message) error {
 	deleteCmd(c, m)
 
@@ -95,7 +81,11 @@ func getHelpCategories() map[string]helpCat {
 			[2]string{"/lang", "open settings to change the chat language."},
 			[2]string{"/settings", "all chat settings including language."},
 		)},
-		"help_ping": {"Ping", kavyaSection("Ping & start", "",
+		"help_ping": {"Ping & Clone", kavyaSection("Ping, start & clone", "Create and manage your own MAHI music clone bot.",
+			[2]string{"/clone [token]", "create your own free music bot."},
+			[2]string{"/delclone [bot_id]", "delete your clone bot."},
+			[2]string{"/mybots", "list all your active clone bots."},
+			[2]string{"/clones", "show total active clone bots."},
 			[2]string{"/ping", "show latency, uptime and system info."},
 			[2]string{"/start", "start the bot."},
 			[2]string{"/help", "open the help menu."},
@@ -170,7 +160,7 @@ func helpCallbackHandler(c *td.Client, cb *td.UpdateNewCallbackQuery) error {
 
 	if strings.Contains(data, "help_back") {
 		_ = cb.Answer(c, "Returning to main menu...", nil)
-		edit(startText(user.FirstName), utils.AddMeMarkup(c.Me().Usernames.EditableUsername))
+		edit(startText(c, user.FirstName), utils.AddMeMarkup(c.Me().Usernames.EditableUsername))
 		return nil
 	}
 

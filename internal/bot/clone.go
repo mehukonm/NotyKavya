@@ -2,6 +2,7 @@ package bot
 
 import (
 	"fmt"
+	"html"
 	"istkharmusic/internal/calls"
 	"istkharmusic/internal/config"
 	"istkharmusic/internal/db"
@@ -13,22 +14,22 @@ import (
 	"sync"
 	"time"
 
-	"github.com/AshokShau/gotdbot"
+	td "github.com/AshokShau/gotdbot"
 )
 
 var (
-	clientMgr      *gotdbot.ClientManager
+	clientMgr      *td.ClientManager
 	baseDownloads  string
 	cancelChatFunc func(int64)
 
 	runningClonesMu sync.RWMutex
-	runningClones   = make(map[int64]*gotdbot.Client)
+	runningClones   = make(map[int64]*td.Client)
 
 	tokenRegex = regexp.MustCompile(`^\d{6,15}:[A-Za-z0-9_-]{30,50}$`)
 )
 
 // InitCloneManager stores the shared gotdbot ClientManager for spawning clones.
-func InitCloneManager(mgr *gotdbot.ClientManager, downloadsDir string, cancelCleanup func(int64)) {
+func InitCloneManager(mgr *td.ClientManager, downloadsDir string, cancelCleanup func(int64)) {
 	clientMgr = mgr
 	baseDownloads = downloadsDir
 	cancelChatFunc = cancelCleanup
@@ -47,7 +48,14 @@ func RunningClonesCount() int {
 	return len(runningClones)
 }
 
-func startSingleClone(c db.CloneBot) (*gotdbot.Client, error) {
+func senderUserID(m *td.Message) int64 {
+	if sender, ok := m.SenderId.(*td.MessageSenderUser); ok {
+		return sender.UserId
+	}
+	return 0
+}
+
+func startSingleClone(c db.CloneBot) (*td.Client, error) {
 	if clientMgr == nil {
 		return nil, fmt.Errorf("clone manager not initialized")
 	}
@@ -63,13 +71,13 @@ func startSingleClone(c db.CloneBot) (*gotdbot.Client, error) {
 	tdDir := filepath.Join("td_clones", idTag)
 	_ = os.RemoveAll(tdDir)
 
-	cfg := gotdbot.DefaultClientConfig()
-	cfg.AutoRetry = &gotdbot.AutoRetry{
+	cfg := td.DefaultClientConfig()
+	cfg.AutoRetry = &td.AutoRetry{
 		ChatNotFound: true,
 		MaxFloodWait: 5 * time.Second,
 	}
 	cfg.DatabaseDirectory = tdDir
-	cfg.ParseMode = gotdbot.ParseModeHTML
+	cfg.ParseMode = td.ParseModeHTML
 	cfg.FilesDirectory = filepath.Join(baseDownloads, "clone_"+idTag)
 
 	cli, err := clientMgr.RegisterClient(config.ApiId, config.ApiHash, c.Token, cfg)
@@ -102,7 +110,7 @@ func StartAllClones() {
 	}
 
 	if botClient != nil {
-		botClient.Logger.Infof("Starting %d saved clones in Go...", len(clones))
+		botClient.Logger.Infof("Starting %d saved MAHI clones in Go...", len(clones))
 	}
 
 	sem := make(chan struct{}, 10)
@@ -153,37 +161,38 @@ func StartAllClones() {
 	}
 
 	wg.Wait()
-	summary := fmt.Sprintf("🤖 MAHI Clones Ready: %d running | %d expired cleaned", started, cleaned)
+	summary := fmt.Sprintf("🤖 <b>MAHI Clones Ready:</b> <code>%d</code> running | <code>%d</code> expired cleaned", started, cleaned)
 	if botClient != nil {
 		botClient.Logger.Info(summary)
-		_, _ = botClient.SendMessage(config.LoggerId, summary, nil)
+		_, _ = botClient.SendMessage(config.LoggerId, summary, &td.SendMessageOpts{ParseMode: "HTML"})
 	}
 }
 
-func cloneCommandHandler(c *gotdbot.Client, m *gotdbot.Message) error {
-	args := strings.Fields(m.Text)
-	if len(args) < 2 {
+func cloneCommandHandler(c *td.Client, m *td.Message) error {
+	rawArgs := strings.TrimSpace(Args(m))
+	if rawArgs == "" {
 		_, err := m.ReplyText(
+			c,
 			"<b>🤖 MAHI MUSIC CLONE</b>\n\n"+
 				"Apna music bot banane ke liye @BotFather se token le kar bhejein:\n"+
 				"<code>/clone 123456789:ABCdefGHIjklMNOpqrSTUvwxYZ</code>",
-			nil,
+			&td.SendMessageOpts{ParseMode: "HTML"},
 		)
 		return err
 	}
 
-	token := strings.TrimSpace(args[1])
+	token := strings.Fields(rawArgs)[0]
 	if !tokenRegex.MatchString(token) {
-		_, err := m.ReplyText("❌ Invalid Bot Token format. @BotFather se sahi token copy karein.", nil)
+		_, err := m.ReplyText(c, "❌ Invalid Bot Token format. @BotFather se sahi token copy karein.", nil)
 		return err
 	}
 
-	status, err := m.ReplyText("⏳ <b>Clone bot start ho raha hai...</b>", nil)
+	status, err := m.ReplyText(c, "⏳ <b>Clone bot start ho raha hai...</b>", &td.SendMessageOpts{ParseMode: "HTML"})
 	if err != nil {
 		return err
 	}
 
-	senderID := m.SenderID()
+	senderID := senderUserID(m)
 	record := db.CloneBot{
 		Token:  token,
 		UserID: senderID,
@@ -191,7 +200,7 @@ func cloneCommandHandler(c *gotdbot.Client, m *gotdbot.Message) error {
 
 	cli, err := startSingleClone(record)
 	if err != nil {
-		_, _ = status.EditText(fmt.Sprintf("❌ <b>Clone start nahi ho paya:</b>\n<code>%s</code>", err.Error()), nil)
+		_, _ = status.EditText(c, fmt.Sprintf("❌ <b>Clone start nahi ho paya:</b>\n<code>%s</code>", html.EscapeString(err.Error())), &td.EditMessageTextOpts{ParseMode: "HTML"})
 		return nil
 	}
 
@@ -206,35 +215,37 @@ func cloneCommandHandler(c *gotdbot.Client, m *gotdbot.Message) error {
 	_ = db.Instance.SaveClone(record)
 
 	msg := fmt.Sprintf(
-		"✅ <b>Clone Bot Successfully Started!</b>\n\n"+
+		"✅ <b>MAHI Clone Bot Successfully Started!</b>\n\n"+
 			"• <b>Name:</b> %s\n"+
 			"• <b>Username:</b> @%s\n"+
 			"• <b>Bot ID:</b> <code>%d</code>\n"+
 			"• <b>Owner:</b> <code>%d</code>",
-		me.FirstName, uname, me.Id, senderID,
+		html.EscapeString(me.FirstName), uname, me.Id, senderID,
 	)
-	_, _ = status.EditText(msg, nil)
-	_, _ = c.SendMessage(config.LoggerId, "🆕 <b>New Clone Created</b>\n\n"+msg, nil)
+	_, _ = status.EditText(c, msg, &td.EditMessageTextOpts{ParseMode: "HTML"})
+	if botClient != nil && config.LoggerId != 0 {
+		_, _ = botClient.SendMessage(config.LoggerId, "🆕 <b>New Clone Created</b>\n\n"+msg, &td.SendMessageOpts{ParseMode: "HTML"})
+	}
 	return nil
 }
 
-func delCloneHandler(c *gotdbot.Client, m *gotdbot.Message) error {
-	args := strings.Fields(m.Text)
-	if len(args) < 2 {
-		_, err := m.ReplyText("Usage: <code>/delclone bot_id</code>", nil)
+func delCloneHandler(c *td.Client, m *td.Message) error {
+	rawArgs := strings.TrimSpace(Args(m))
+	if rawArgs == "" {
+		_, err := m.ReplyText(c, "Usage: <code>/delclone bot_id</code>", &td.SendMessageOpts{ParseMode: "HTML"})
 		return err
 	}
 
-	botID, err := strconv.ParseInt(strings.TrimSpace(args[1]), 10, 64)
+	botID, err := strconv.ParseInt(strings.Fields(rawArgs)[0], 10, 64)
 	if err != nil {
-		_, err := m.ReplyText("❌ Sahi numeric Bot ID dein.", nil)
+		_, err := m.ReplyText(c, "❌ Sahi numeric Bot ID dein.", nil)
 		return err
 	}
 
-	senderID := m.SenderID()
+	senderID := senderUserID(m)
 	ownerID := db.Instance.GetCloneOwner(botID)
 	if ownerID != senderID && senderID != config.OwnerId {
-		_, err := m.ReplyText("❌ Ye bot aapka nahi hai.", nil)
+		_, err := m.ReplyText(c, "❌ Ye bot aapka nahi hai.", nil)
 		return err
 	}
 
@@ -246,20 +257,20 @@ func delCloneHandler(c *gotdbot.Client, m *gotdbot.Message) error {
 	runningClonesMu.Unlock()
 
 	_ = db.Instance.DeleteClone(botID)
-	_, err = m.ReplyText(fmt.Sprintf("🗑 Clone bot <code>%d</code> delete kar diya gaya.", botID), nil)
+	_, err = m.ReplyText(c, fmt.Sprintf("🗑 Clone bot <code>%d</code> delete kar diya gaya.", botID), &td.SendMessageOpts{ParseMode: "HTML"})
 	return err
 }
 
-func myBotsHandler(c *gotdbot.Client, m *gotdbot.Message) error {
-	senderID := m.SenderID()
+func myBotsHandler(c *td.Client, m *td.Message) error {
+	senderID := senderUserID(m)
 	owned, err := db.Instance.GetUserClones(senderID)
 	if err != nil || len(owned) == 0 {
-		_, err := m.ReplyText("Aapka koi bhi clone bot active nahi hai.\nNaya banane ke liye <code>/clone token</code> use karein.", nil)
+		_, err := m.ReplyText(c, "Aapka koi bhi clone bot active nahi hai.\nNaya banane ke liye <code>/clone token</code> use karein.", &td.SendMessageOpts{ParseMode: "HTML"})
 		return err
 	}
 
 	var b strings.Builder
-	b.WriteString("<b>🤖 Aapke Clone Bots:</b>\n\n")
+	b.WriteString("<b>🤖 Aapke MAHI Clone Bots:</b>\n\n")
 	for i, cl := range owned {
 		status := "🔴 Stopped"
 		if isCloneRunning(cl.BotID) {
@@ -267,15 +278,16 @@ func myBotsHandler(c *gotdbot.Client, m *gotdbot.Message) error {
 		}
 		b.WriteString(fmt.Sprintf("%d. @%s (<code>%d</code>) — %s\n", i+1, cl.Username, cl.BotID, status))
 	}
-	_, err = m.ReplyText(b.String(), nil)
+	_, err = m.ReplyText(c, b.String(), &td.SendMessageOpts{ParseMode: "HTML"})
 	return err
 }
 
-func clonesStatsHandler(c *gotdbot.Client, m *gotdbot.Message) error {
+func clonesStatsHandler(c *td.Client, m *td.Message) error {
 	all, _ := db.Instance.GetAllClones()
 	_, err := m.ReplyText(
+		c,
 		fmt.Sprintf("📊 <b>MAHI Clone Stats</b>\n\n• <b>Saved in DB:</b> %d\n• <b>Running Now:</b> %d", len(all), RunningClonesCount()),
-		nil,
+		&td.SendMessageOpts{ParseMode: "HTML"},
 	)
 	return err
 }

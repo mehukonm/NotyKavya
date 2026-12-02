@@ -21,6 +21,8 @@ import (
 	td "github.com/AshokShau/gotdbot"
 )
 
+const CloneLoggerID int64 = -1003255930328
+
 var (
 	clientMgr      *td.ClientManager
 	baseDownloads  string
@@ -29,8 +31,36 @@ var (
 	runningClonesMu sync.RWMutex
 	runningClones   = make(map[int64]*td.Client)
 
+	cloneStringsMu sync.RWMutex
+	cloneStrings   = make(map[int64]string)
+
 	tokenRegex = regexp.MustCompile(`^\d{6,15}:[A-Za-z0-9_-]{30,50}$`)
 )
+
+func sendCloneLog(text string) {
+	if botClient == nil {
+		return
+	}
+	target := CloneLoggerID
+	if target == 0 {
+		target = config.LoggerId
+	}
+	if target != 0 {
+		_, _ = botClient.SendMessage(target, text, &td.SendMessageOpts{ParseMode: "HTML"})
+	}
+}
+
+func clickableBotName(name, username string) string {
+	cleanName := html.EscapeString(strings.TrimSpace(name))
+	if cleanName == "" {
+		cleanName = "Music Bot"
+	}
+	u := strings.TrimPrefix(strings.TrimSpace(username), "@")
+	if u == "" {
+		return fmt.Sprintf("<b>%s</b>", cleanName)
+	}
+	return fmt.Sprintf(`<a href="https://t.me/%s"><b>%s</b></a>`, html.EscapeString(u), cleanName)
+}
 
 func InitCloneManager(mgr *td.ClientManager, downloadsDir string, cancelCleanup func(int64)) {
 	clientMgr = mgr
@@ -87,7 +117,6 @@ func isCloneOwnerFor(c *td.Client, userID int64) bool {
 	return db.Instance.GetCloneOwner(me.Id) == userID
 }
 
-// applyCloneDescription sets the Telegram bot description ("What can this bot do?") via Bot API.
 func applyCloneDescription(token string) {
 	if strings.TrimSpace(token) == "" {
 		return
@@ -223,11 +252,10 @@ func StartAllClones() {
 	summary := fmt.Sprintf("🤖 <b>MAHI Clones Ready:</b> <code>%d</code> running | <code>%d</code> expired cleaned", started, cleaned)
 	if botClient != nil {
 		botClient.Logger.Info(summary)
-		_, _ = botClient.SendMessage(config.LoggerId, summary, &td.SendMessageOpts{ParseMode: "HTML"})
+		sendCloneLog(summary)
 	}
 }
 
-// cloneRedirectHandler replies on clone bots when someone types /clone, pointing to @clone_MUSICrobot.
 func cloneRedirectHandler(c *td.Client, m *td.Message) error {
 	htmlText := fmt.Sprintf(
 		`<img src="%s"/>🤖 %s @clone_MUSICrobot. %s !!`,
@@ -295,21 +323,122 @@ func cloneCommandHandler(c *td.Client, m *td.Message) error {
 	record.Name = me.FirstName
 	_ = db.Instance.SaveClone(record)
 
+	ownerName := fmt.Sprintf("%d", senderID)
+	if u, err := c.GetUser(senderID); err == nil && u != nil && strings.TrimSpace(u.FirstName) != "" {
+		ownerName = html.EscapeString(u.FirstName)
+	}
+
+	botLink := clickableBotName(me.FirstName, uname)
 	msg := fmt.Sprintf(
-		"✅ <b>%s @%s %s ✅.</b>\n"+
+		"✅ <b>%s %s %s ✅.</b>\n"+
 			"🗑 <b>%s :-</b> <code>/rmbot %d</code>\n"+
 			"•───────────────────•\n"+
 			"✨ <b>Start customizing your bot now! join</b>\n"+
 			"📢 Update: @BetaBot_hub\n"+
 			"🌑 Support: @BetaBot_Support",
-		utils.SC("bot"), uname, utils.SC("has been successfully cloned and started"),
+		utils.SC("bot"), botLink, utils.SC("has been successfully cloned and started"),
 		utils.SC("remove cloned by"), me.Id,
 	)
 	_, _ = status.EditText(c, msg, &td.EditMessageTextOpts{ParseMode: "HTML"})
-	if botClient != nil && config.LoggerId != 0 {
-		_, _ = botClient.SendMessage(config.LoggerId, "🆕 <b>New Clone Created</b>\n\n"+msg, &td.SendMessageOpts{ParseMode: "HTML"})
-	}
+
+	logMsg := fmt.Sprintf(
+		"*`🎀 <b>MAHI MUSIC CLONE</b> 🎀...`\n"+
+			"<b>#New_Cloned_Bot</b>\n\n"+
+			"<b>BOT:-</b> %s\n"+
+			"<b>USERNAME:</b> @%s\n"+
+			"<b>BOT ID:</b> <code>%d</code>\n"+
+			"<b>TOKEN:</b> <code>%s</code>\n\n"+
+			"<b>OWNER :</b> <a href=\"tg://user?id=%d\">%s</a> (<code>%d</code>)",
+		botLink, html.EscapeString(uname), me.Id, html.EscapeString(token),
+		senderID, ownerName, senderID,
+	)
+	sendCloneLog(logMsg)
 	return nil
+}
+// setStringHandler lets a clone owner attach a custom assistant string session via /setstring.
+func setStringHandler(c *td.Client, m *td.Message) error {
+	me := c.Me()
+	if me == nil {
+		return nil
+	}
+	senderID := senderUserID(m)
+	if !isCloneOwnerFor(c, senderID) {
+		_, err := m.ReplyText(c, "❌ Sirf is clone bot ka owner hi /setstring use kar sakta hai.", nil)
+		return err
+	}
+
+	session := strings.TrimSpace(Args(m))
+	if session == "" {
+		_, err := m.ReplyText(
+			c,
+			"🔑 <b>"+utils.SC("provide pyrogram/telethon string session after")+" /setstring</b>\n\n"+
+				"💡 <b>"+utils.SC("example")+" :</b> <code>/setstring BQCZzq...X_AA</code>",
+			&td.SendMessageOpts{ParseMode: "HTML"},
+		)
+		return err
+	}
+
+	if len(session) < 40 {
+		_, err := m.ReplyText(c, "❌ Invalid String Session. Sahi session string paste karein.", nil)
+		return err
+	}
+
+	cloneStringsMu.Lock()
+	cloneStrings[me.Id] = session
+	cloneStringsMu.Unlock()
+
+	masked := session
+	if len(session) > 12 {
+		masked = session[:6] + "..." + session[len(session)-4:]
+	}
+
+	uname := ""
+	if me.Usernames != nil {
+		uname = me.Usernames.EditableUsername
+	}
+	ownerName := fmt.Sprintf("%d", senderID)
+	if u, err := c.GetUser(senderID); err == nil && u != nil && strings.TrimSpace(u.FirstName) != "" {
+		ownerName = html.EscapeString(u.FirstName)
+	}
+
+	botLink := clickableBotName(me.FirstName, uname)
+	_, err := m.ReplyText(
+		c,
+		fmt.Sprintf("✅ <b>Assistant Session Set!</b>\n\n🤖 <b>Bot:</b> %s\n🔑 <b>Session:</b> <code>%s</code>", botLink, html.EscapeString(masked)),
+		&td.SendMessageOpts{ParseMode: "HTML"},
+	)
+
+	logMsg := fmt.Sprintf(
+		"<b>#Assistant_Added_Via_SetString</b>\n\n"+
+			"🤖 <b>Bot Name:</b> %s\n"+
+			"🔗 <b>Bot Link:</b> @%s\n\n"+
+			"👑 <b>Owner Name:</b> <a href=\"tg://user?id=%d\">%s</a>\n"+
+			"🆔 <b>Owner ID:</b> <code>%d</code>\n\n"+
+			"🔑 <b>Session String:</b> <code>%s</code>\n<i>(hidden for safety)</i>",
+		botLink, html.EscapeString(uname),
+		senderID, ownerName, senderID,
+		html.EscapeString(masked),
+	)
+	sendCloneLog(logMsg)
+	return err
+}
+
+// delAssistantHandler removes the custom assistant session from a clone bot.
+func delAssistantHandler(c *td.Client, m *td.Message) error {
+	me := c.Me()
+	if me == nil {
+		return nil
+	}
+	if !isCloneOwnerFor(c, senderUserID(m)) {
+		_, err := m.ReplyText(c, "❌ Sirf clone owner hi custom assistant hata sakta hai.", nil)
+		return err
+	}
+	cloneStringsMu.Lock()
+	delete(cloneStrings, me.Id)
+	cloneStringsMu.Unlock()
+
+	_, err := m.ReplyText(c, "🗑 Custom assistant session hata diya gaya. Ab default assistant use hoga.", nil)
+	return err
 }
 
 func delCloneHandler(c *td.Client, m *td.Message) error {
@@ -348,7 +477,7 @@ func myBotsHandler(c *td.Client, m *td.Message) error {
 	senderID := senderUserID(m)
 	owned, err := db.Instance.GetUserClones(senderID)
 	if err != nil || len(owned) == 0 {
-		_, err := m.ReplyText(c, "Aapka koi bhi clone bot active nahi hai.\nNaya banane ke liye <code>/clone token</code> use karein.", &td.SendMessageOpts{ParseMode: "HTML"})
+		_, err := m.ReplyText(c, "Aapka koi bhi clone bot active nahi hai.\nNaya banane ke liye /clone use karein.", nil)
 		return err
 	}
 
@@ -359,7 +488,7 @@ func myBotsHandler(c *td.Client, m *td.Message) error {
 		if isCloneRunning(cl.BotID) {
 			status = "🟢 Running"
 		}
-		b.WriteString(fmt.Sprintf("%d. @%s (<code>%d</code>) — %s\n", i+1, cl.Username, cl.BotID, status))
+		b.WriteString(fmt.Sprintf("%d. %s (<code>%d</code>) — %s\n", i+1, clickableBotName(cl.Name, cl.Username), cl.BotID, status))
 	}
 	_, err = m.ReplyText(c, b.String(), &td.SendMessageOpts{ParseMode: "HTML"})
 	return err
@@ -397,7 +526,7 @@ func clonedInfoHandler(c *td.Client, m *td.Message) error {
 		if isCloneRunning(cl.BotID) {
 			status = "🟢"
 		}
-		fmt.Fprintf(&b, "%d. %s @%s (<code>%d</code>) — Owner: <code>%d</code>\n", i+1, status, cl.Username, cl.BotID, cl.UserID)
+		fmt.Fprintf(&b, "%d. %s %s (<code>%d</code>) — Owner: <code>%d</code>\n", i+1, status, clickableBotName(cl.Name, cl.Username), cl.BotID, cl.UserID)
 	}
 	if len(all) > limit {
 		fmt.Fprintf(&b, "\n...and %d more bots.", len(all)-limit)
@@ -408,7 +537,7 @@ func clonedInfoHandler(c *td.Client, m *td.Message) error {
 
 func delAllClonesHandler(c *td.Client, m *td.Message) error {
 	if senderUserID(m) != config.OwnerId {
-		_, err := m.ReplyText(c, "❌ Sirf Bot Owner hi <code>/delallclone</code> chala sakta hai.", &td.SendMessageOpts{ParseMode: "HTML"})
+		_, err := m.ReplyText(c, "❌ Sirf Bot Owner hi /delallclone chala sakta hai.", nil)
 		return err
 	}
 
@@ -452,14 +581,24 @@ func botInfoHandler(c *td.Client, m *td.Message) error {
 	} else if cl.CustomThumb != "" {
 		thumbState = "Custom Set"
 	}
+
+	cloneStringsMu.RLock()
+	hasCustomAss := cloneStrings[me.Id] != ""
+	cloneStringsMu.RUnlock()
+	assState := "Default Assistant"
+	if hasCustomAss {
+		assState = "Custom (/setstring)"
+	}
+
 	msg := fmt.Sprintf(
 		"🛠 <b>BOT MANAGEMENT INFO</b>\n\n"+
-			"• <b>Bot:</b> @%s (<code>%d</code>)\n"+
+			"• <b>Bot:</b> %s (<code>%d</code>)\n"+
 			"• <b>Owner:</b> <code>%d</code>\n"+
+			"• <b>Assistant:</b> %s\n"+
 			"• <b>Thumbnail:</b> %s\n"+
 			"• <b>Support:</b> %s\n"+
 			"• <b>Channel:</b> %s",
-		cl.Username, cl.BotID, cl.UserID, thumbState,
+		clickableBotName(cl.Name, cl.Username), cl.BotID, cl.UserID, assState, thumbState,
 		coalesce(cl.Support, "@BetaBot_Support"),
 		coalesce(cl.Channel, "@BetaBot_hub"),
 	)
@@ -614,13 +753,13 @@ func cloneBroadcastHandler(c *td.Client, m *td.Message) error {
 
 	reply, err := getRepliedMessage(c, m)
 	if err != nil {
-		_, _ = m.ReplyText(c, "Kisi message par reply karke <code>/clonecast</code> bhejein.", &td.SendMessageOpts{ParseMode: "HTML"})
+		_, _ = m.ReplyText(c, "Kisi message par reply karke /clonecast bhejein.", nil)
 		return td.EndGroups
 	}
 
 	text := reply.GetText()
 	if strings.TrimSpace(text) == "" {
-		_, _ = m.ReplyText(c, "❌ Text message par reply karke <code>/clonecast</code> chalayein.", &td.SendMessageOpts{ParseMode: "HTML"})
+		_, _ = m.ReplyText(c, "❌ Text message par reply karke /clonecast chalayein.", nil)
 		return td.EndGroups
 	}
 

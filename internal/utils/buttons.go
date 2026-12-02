@@ -30,6 +30,17 @@ func url(text, link string, style gotdbot.ButtonStyle) gotdbot.InlineKeyboardBut
 	}
 }
 
+// TypeCmdButton puts the command directly into the user's chat input box on tap.
+func TypeCmdButton(label, cmdQuery string) gotdbot.InlineKeyboardButton {
+	return gotdbot.InlineKeyboardButton{
+		Text: Fancy(label),
+		Type: &gotdbot.InlineKeyboardButtonTypeSwitchInlineQueryCurrentChat{
+			Query: cmdQuery,
+		},
+		Style: randomStyle(),
+	}
+}
+
 func randomStyle() gotdbot.ButtonStyle {
 	switch rand.Intn(3) {
 	case 0:
@@ -142,13 +153,12 @@ func HelpMenuKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
 	}
 }
 
-// BackHelpMenuKeyboard renders the single wide randomized back button (⟵).
-func BackHelpMenuKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
-	return &gotdbot.ReplyMarkupInlineKeyboard{
-		Rows: [][]gotdbot.InlineKeyboardButton{
-			{cb("⟵", "help_all", randomStyle())},
-		},
-	}
+// BackHelpMenuKeyboard renders optional quick-action buttons + the single wide randomized back button (⟵).
+func BackHelpMenuKeyboard(extraRows ...[]gotdbot.InlineKeyboardButton) *gotdbot.ReplyMarkupInlineKeyboard {
+	rows := make([][]gotdbot.InlineKeyboardButton, 0, len(extraRows)+1)
+	rows = append(rows, extraRows...)
+	rows = append(rows, []gotdbot.InlineKeyboardButton{cb("⟵", "help_all", randomStyle())})
+	return &gotdbot.ReplyMarkupInlineKeyboard{Rows: rows}
 }
 
 func ControlButtons(mode string) *gotdbot.ReplyMarkupInlineKeyboard {

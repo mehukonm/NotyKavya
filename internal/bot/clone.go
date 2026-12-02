@@ -1,12 +1,15 @@
 package bot
 
 import (
+	"bytes"
+	"encoding/json"
 	"fmt"
 	"html"
 	"istkharmusic/internal/calls"
 	"istkharmusic/internal/config"
 	"istkharmusic/internal/db"
 	"istkharmusic/internal/utils"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -84,16 +87,31 @@ func isCloneOwnerFor(c *td.Client, userID int64) bool {
 	return db.Instance.GetCloneOwner(me.Id) == userID
 }
 
-// applyCloneDescription sets the exact Telegram bot description ("What can this bot do?") on a clone.
-func applyCloneDescription(cli *td.Client) {
-	if cli == nil {
+// applyCloneDescription sets the Telegram bot description ("What can this bot do?") via Bot API.
+func applyCloneDescription(token string) {
+	if strings.TrimSpace(token) == "" {
 		return
 	}
 	desc := utils.SC("want a bot like this? clone it now!") + " ✅\n\n" +
 		utils.SC("visit:") + " @clone_MUSICrobot " + utils.SC("to get started!") + "\n\n" +
 		"- " + utils.SC("update:") + " @BetaBot_hub\n" +
 		"- " + utils.SC("support:") + " @BetaBot_Support"
-	_, _ = cli.SetDescription(desc, "")
+
+	payload, err := json.Marshal(map[string]string{
+		"description": desc,
+	})
+	if err != nil {
+		return
+	}
+	httpCli := &http.Client{Timeout: 8 * time.Second}
+	resp, err := httpCli.Post(
+		"https://api.telegram.org/bot"+token+"/setMyDescription",
+		"application/json",
+		bytes.NewReader(payload),
+	)
+	if err == nil && resp != nil {
+		_ = resp.Body.Close()
+	}
 }
 
 func startSingleClone(c db.CloneBot) (*td.Client, error) {
@@ -129,7 +147,7 @@ func startSingleClone(c db.CloneBot) (*td.Client, error) {
 	me := cli.Me()
 	calls.Calls.RegisterHandlers(cli)
 	LoadCloneModules(cli, cancelChatFunc)
-	go applyCloneDescription(cli)
+	go applyCloneDescription(c.Token)
 
 	runningClonesMu.Lock()
 	runningClones[me.Id] = cli

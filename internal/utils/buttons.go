@@ -34,8 +34,9 @@ func url(text, link string, style gotdbot.ButtonStyle) gotdbot.InlineKeyboardBut
 func TypeCmdButton(label, cmdQuery string) gotdbot.InlineKeyboardButton {
 	return gotdbot.InlineKeyboardButton{
 		Text: Fancy(label),
-		Type: &gotdbot.InlineKeyboardButtonTypeSwitchInlineQueryCurrentChat{
-			Query: cmdQuery,
+		Type: &gotdbot.InlineKeyboardButtonTypeSwitchInline{
+			Query:      cmdQuery,
+			TargetChat: &gotdbot.TargetChatCurrent{},
 		},
 		Style: randomStyle(),
 	}

@@ -71,6 +71,15 @@ func SupportBtn() *gotdbot.ReplyMarkupInlineKeyboard {
 	}
 }
 
+// GoAndCloneMarkup renders the full-width green "GO AND CLONE" button pointing to @clone_MUSICrobot.
+func GoAndCloneMarkup() *gotdbot.ReplyMarkupInlineKeyboard {
+	return &gotdbot.ReplyMarkupInlineKeyboard{
+		Rows: [][]gotdbot.InlineKeyboardButton{
+			{url(SC("go and clone"), "https://t.me/clone_MUSICrobot", gotdbot.ButtonStyleSuccess{})},
+		},
+	}
+}
+
 func SettingsKeyboard(playMode, adminMode string, cmdDelete bool, language string, autoplay bool) *gotdbot.ReplyMarkupInlineKeyboard {
 	playText := "Everyone"
 	if playMode == Admins {
@@ -128,21 +137,58 @@ func hb(label, data string) gotdbot.InlineKeyboardButton {
 	return cb(SC(label), data, randomStyle())
 }
 
-// HelpMenuKeyboard matches the exact 3-column Meow/MAHI Cloner layout with randomized colors.
+// HelpMenuKeyboardFor renders the 3-column Meow/MAHI Cloner menu:
+// - Main bot: shows CLONE FEATURE
+// - Clone bot (owner): shows ⚙️ CLONE SETTINGS
+// - Clone bot (other users): hides clone button
+func HelpMenuKeyboardFor(isMainBot, isCloneOwner bool) *gotdbot.ReplyMarkupInlineKeyboard {
+	rows := [][]gotdbot.InlineKeyboardButton{
+		{hb("admin", "help_admin"), hb("auth", "help_auth"), hb("b-cast", "help_bcast")},
+		{hb("play", "help_play"), hb("sudo", "help_sudoers"), hb("restrict", "help_restrictor")},
+		{hb("thumbnail", "help_thumb"), hb("start", "help_ping"), hb("autoplay", "help_autoplay")},
+		{hb("playlist", "help_playlist"), hb("vc-logs", "help_vclogger"), hb("inline", "help_inline")},
+	}
+	if isMainBot {
+		rows = append(rows, []gotdbot.InlineKeyboardButton{
+			cb(SC("clone feature"), "help_clone", gotdbot.ButtonStyleSuccess{}),
+		})
+	} else if isCloneOwner {
+		rows = append(rows, []gotdbot.InlineKeyboardButton{
+			cb("⚙️ "+SC("clone settings"), "help_cset_main", gotdbot.ButtonStylePrimary{}),
+		})
+	}
+	rows = append(rows, []gotdbot.InlineKeyboardButton{
+		cb("⟵", "help_back", randomStyle()),
+	})
+	return &gotdbot.ReplyMarkupInlineKeyboard{Rows: rows}
+}
+
 func HelpMenuKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
+	return HelpMenuKeyboardFor(true, false)
+}
+
+// CloneSettingsMenuKeyboard renders the Meow/MAHI Clone Feature Settings panel.
+func CloneSettingsMenuKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
 	return &gotdbot.ReplyMarkupInlineKeyboard{
 		Rows: [][]gotdbot.InlineKeyboardButton{
-			{hb("admin", "help_admin"), hb("auth", "help_auth"), hb("b-cast", "help_bcast")},
-			{hb("play", "help_play"), hb("sudo", "help_sudoers"), hb("restrict", "help_restrictor")},
-			{hb("thumbnail", "help_thumb"), hb("start", "help_ping"), hb("autoplay", "help_autoplay")},
-			{hb("playlist", "help_playlist"), hb("vc-logs", "help_vclogger"), hb("inline", "help_inline")},
-			{cb(SC("clone feature"), "help_clone", gotdbot.ButtonStyleSuccess{})},
-			{cb("⟵", "help_back", randomStyle())},
+			{cb(SC("manage"), "help_cset_manage", randomStyle())},
+			{cb(SC("start"), "help_cset_start", randomStyle()), cb(SC("ping"), "help_cset_ping", randomStyle())},
+			{cb(SC("play mode"), "help_cset_play", randomStyle()), cb(SC("logger"), "help_cset_logger", randomStyle())},
+			{cb(SC("buttons & rename"), "help_cset_buttons", randomStyle())},
+			{cb("🔙 "+SC("back")+" 🔙", "help_all", randomStyle())},
 		},
 	}
 }
 
-// BackHelpMenuKeyboard renders the single wide randomized back button (⟵).
+// BackCloneSettingsKeyboard returns to the Clone Settings menu.
+func BackCloneSettingsKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
+	return &gotdbot.ReplyMarkupInlineKeyboard{
+		Rows: [][]gotdbot.InlineKeyboardButton{
+			{cb("🔙 "+SC("back")+" 🔙", "help_cset_main", randomStyle())},
+		},
+	}
+}
+
 func BackHelpMenuKeyboard() *gotdbot.ReplyMarkupInlineKeyboard {
 	return &gotdbot.ReplyMarkupInlineKeyboard{
 		Rows: [][]gotdbot.InlineKeyboardButton{
@@ -205,7 +251,6 @@ func ControlButtons(mode string) *gotdbot.ReplyMarkupInlineKeyboard {
 	}
 }
 
-// AddMeMarkup renders the compact 2x2 start panel buttons (Add Me | Help, Updates | Support).
 func AddMeMarkup(username string) *gotdbot.ReplyMarkupInlineKeyboard {
 	addMeBtn := url(
 		"✚ "+SC("add me")+" ✚",

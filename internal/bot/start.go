@@ -48,7 +48,7 @@ func pingHandler(c *td.Client, m *td.Message) error {
 	return nil
 }
 
-// startText builds the compact Meow/MAHI style start card.
+// startText builds the compact Meow/MAHI Cloner style start card.
 func startText(c *td.Client, name string) string {
 	botName := config.BotName
 	if me := c.Me(); me != nil && me.FirstName != "" {
@@ -59,16 +59,14 @@ func startText(c *td.Client, name string) string {
 		utils.SC("salutations"), html.EscapeString(name))
 
 	body := strings.Join([]string{
-		fmt.Sprintf("✧ <b>%s %s</b> — %s", utils.SC("welcome to"), html.EscapeString(botName), utils.SC("high-speed tg music & clone bot")),
-		fmt.Sprintf("✧ <b>%s</b> — <code>/clone</code>", utils.SC("create your own free music bot")),
-		fmt.Sprintf("✧ <b>%s</b>", utils.SC("tap help below for all commands")),
+		fmt.Sprintf("✧ <b>%s %s</b> — %s", utils.SC("welcome to"), html.EscapeString(botName), utils.SC("24x7 active | premium music bot")),
+		fmt.Sprintf("✧ <b>%s</b>", utils.SC("click on the help button to get info about commands")),
 	}, "<br>")
 
 	return fmt.Sprintf(`<img src="%s"/>%s<blockquote>%s</blockquote>`,
 		config.Img(""), head, body)
 }
 
-// logStart posts a notice to the logger group via the main bot client (safe for clones).
 func logStart(c *td.Client, m *td.Message) {
 	if config.LoggerId == 0 || !db.Instance.GetLoggerStatus() {
 		return
@@ -144,7 +142,6 @@ func startHandler(c *td.Client, m *td.Message) error {
 	return err
 }
 
-// sendWelcome posts the "thanks for adding" panel with the welcome image when the bot joins a group.
 func sendWelcome(c *td.Client, chatID, actorID int64) {
 	adder := "Unknown"
 	if actorID > 0 {

@@ -5,23 +5,23 @@ import (
 	"istkharmusic/internal/messaging"
 	"time"
 
-	"github.com/AshokShau/gotdbot"
+	td "github.com/AshokShau/gotdbot"
 	"github.com/AshokShau/gotdbot/filters/callbackquery"
 )
 
 var startTime = time.Now()
 
-var botClient *gotdbot.Client
+var botClient *td.Client
 
-func LoadModules(c *gotdbot.Client, cancelCleanup func(int64)) {
+func LoadModules(c *td.Client, cancelCleanup func(int64)) {
 	botUser := c.Me().Usernames.EditableUsername
-	on := func(name string, handler func(*gotdbot.Client, *gotdbot.Message) error) {
+	on := func(name string, handler func(*td.Client, *td.Message) error) {
 		c.OnCommand(name, handler)
 		if botUser != "" {
 			c.OnCommand(name+"@"+botUser, handler)
 		}
 	}
-	register := func(name string, handler func(*gotdbot.Client, *gotdbot.Message) error) {
+	register := func(name string, handler func(*td.Client, *td.Message) error) {
 		on(name, handler)
 		if messaging.SupportsSilence(name) {
 			on("s"+name, handler)
@@ -138,7 +138,7 @@ func LoadModules(c *gotdbot.Client, cancelCleanup func(int64)) {
 	c.OnUpdateNewCallbackQuery(helpCallbackHandler, callbackquery.Prefix("help_"))
 	c.OnUpdateNewCallbackQuery(playCallbackHandler, callbackquery.Prefix("play_"))
 	c.OnUpdateNewCallbackQuery(vcPlayHandler, callbackquery.Prefix("vcplay_"))
-	c.OnUpdateNewCallbackQuery(func(client *gotdbot.Client, cb *gotdbot.UpdateNewCallbackQuery) error {
+	c.OnUpdateNewCallbackQuery(func(client *td.Client, cb *td.UpdateNewCallbackQuery) error {
 		return settingsCallbackHandler(client, cb, cancelCleanup)
 	}, callbackquery.Prefix("settings_"))
 	c.OnUpdateNewCallbackQuery(autoplayCallbackHandler, callbackquery.Equal("autoplay_toggle"))
@@ -147,22 +147,35 @@ func LoadModules(c *gotdbot.Client, cancelCleanup func(int64)) {
 	c.OnUpdateNewChat(handleNewChat, nil)
 	c.OnUpdateNewMessage(handleVoiceChatMessage, nil)
 
+	_, _ = c.SetCommands([]td.BotCommand{
+		{Command: "start", Description: "Start the bot"},
+		{Command: "help", Description: "Open help & commands menu"},
+		{Command: "clone", Description: "Clone your own music bot (/clone token)"},
+		{Command: "delclone", Description: "Delete your clone bot (/delclone bot_id)"},
+		{Command: "myclone", Description: "List your cloned bots"},
+		{Command: "setthumb", Description: "Set custom player thumbnail"},
+		{Command: "delthumb", Description: "Remove custom player thumbnail"},
+		{Command: "setinfo", Description: "Set custom support & channel links"},
+		{Command: "play", Description: "Play audio in voice chat"},
+		{Command: "vplay", Description: "Play video in voice chat"},
+	}, nil)
+
 	c.Logger.Debug("Handlers loaded successfully")
 }
 
 // LoadCloneModules registers music and group-management handlers on a clone bot client.
-func LoadCloneModules(c *gotdbot.Client, cancelCleanup func(int64)) {
+func LoadCloneModules(c *td.Client, cancelCleanup func(int64)) {
 	botUser := ""
 	if c.Me().Usernames != nil {
 		botUser = c.Me().Usernames.EditableUsername
 	}
-	on := func(name string, handler func(*gotdbot.Client, *gotdbot.Message) error) {
+	on := func(name string, handler func(*td.Client, *td.Message) error) {
 		c.OnCommand(name, handler)
 		if botUser != "" {
 			c.OnCommand(name+"@"+botUser, handler)
 		}
 	}
-	register := func(name string, handler func(*gotdbot.Client, *gotdbot.Message) error) {
+	register := func(name string, handler func(*td.Client, *td.Message) error) {
 		on(name, handler)
 		if messaging.SupportsSilence(name) {
 			on("s"+name, handler)
@@ -236,7 +249,7 @@ func LoadCloneModules(c *gotdbot.Client, cancelCleanup func(int64)) {
 	c.OnUpdateNewCallbackQuery(helpCallbackHandler, callbackquery.Prefix("help_"))
 	c.OnUpdateNewCallbackQuery(playCallbackHandler, callbackquery.Prefix("play_"))
 	c.OnUpdateNewCallbackQuery(vcPlayHandler, callbackquery.Prefix("vcplay_"))
-	c.OnUpdateNewCallbackQuery(func(client *gotdbot.Client, cb *gotdbot.UpdateNewCallbackQuery) error {
+	c.OnUpdateNewCallbackQuery(func(client *td.Client, cb *td.UpdateNewCallbackQuery) error {
 		return settingsCallbackHandler(client, cb, cancelCleanup)
 	}, callbackquery.Prefix("settings_"))
 	c.OnUpdateNewCallbackQuery(autoplayCallbackHandler, callbackquery.Equal("autoplay_toggle"))
@@ -244,5 +257,17 @@ func LoadCloneModules(c *gotdbot.Client, cancelCleanup func(int64)) {
 	c.OnUpdateChatMember(handleParticipant, nil)
 	c.OnUpdateNewChat(handleNewChat, nil)
 	c.OnUpdateNewMessage(handleVoiceChatMessage, nil)
+
+	_, _ = c.SetCommands([]td.BotCommand{
+		{Command: "start", Description: "Start the music bot"},
+		{Command: "help", Description: "Open help & commands menu"},
+		{Command: "play", Description: "Play audio in voice chat"},
+		{Command: "vplay", Description: "Play video in voice chat"},
+		{Command: "skip", Description: "Skip current track"},
+		{Command: "stop", Description: "Stop playback & clear queue"},
+		{Command: "setthumb", Description: "Set custom player thumbnail"},
+		{Command: "delthumb", Description: "Remove custom player thumbnail"},
+		{Command: "setinfo", Description: "Set custom support & channel links"},
+	}, nil)
 }
 // END

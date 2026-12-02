@@ -1,11 +1,3 @@
-/*
-  * IstkharMusic - Telegram Music Bot (by TEAM-ISTKHAR)
- *  Copyright (c) 2025-2026 Ashok Shau
- *
- *  Licensed under GNU GPL v3
- *  See https://github.com/TEAM-ISTKHAR/IstkharMusic
- */
-
 package bot
 
 import (
@@ -36,18 +28,19 @@ func pingHandler(c *td.Client, m *td.Message) error {
 	uptime := getFormattedDuration(time.Since(startTime))
 
 	response := fmt.Sprintf(
-		`<img src="%s"/><blockquote><b>🏓 %s</b><br>⚡ <b>%s:</b> <code>%d ms</code><br>⏱ <b>%s:</b> <code>%s</code><br>🧵 <b>%s:</b> <code>%d</code></blockquote>`,
+		`<img src="%s"/><blockquote><b>🏓 %s</b><br>⚡ <b>%s:</b> <code>%d ms</code><br>⏱ <b>%s:</b> <code>%s</code><br>🧵 <b>%s:</b> <code>%d</code><br>🤖 <b>%s:</b> <code>%d</code></blockquote>`,
 		config.ImgOr(config.PingImg, ""),
-		utils.SC("pong! system status"),
+		utils.SC("pong! mahi system status"),
 		utils.SC("latency"), latency,
 		utils.SC("uptime"), uptime,
 		utils.SC("go routines"), runtime.NumGoroutine(),
+		utils.SC("active clones"), RunningClonesCount(),
 	)
 
 	rich := &td.InputRichMessage{Source: &td.RichMessageSourceHtml{Text: response}}
 	if _, err = m.ReplyRichMessage(c, rich, nil); err != nil {
-		plain := fmt.Sprintf("<b>📊 %s</b>\n\n<b>%s:</b> <code>%d ms</code>\n<b>%s:</b> <code>%s</code>",
-			utils.SC("system status"), utils.SC("latency"), latency, utils.SC("uptime"), uptime)
+		plain := fmt.Sprintf("<b>📊 %s</b>\n\n<b>%s:</b> <code>%d ms</code>\n<b>%s:</b> <code>%s</code>\n<b>%s:</b> <code>%d</code>",
+			utils.SC("mahi system status"), utils.SC("latency"), latency, utils.SC("uptime"), uptime, utils.SC("active clones"), RunningClonesCount())
 		_, err = msg.EditText(c, plain, &td.EditMessageTextOpts{ParseMode: "HTML"})
 		return err
 	}
@@ -55,16 +48,21 @@ func pingHandler(c *td.Client, m *td.Message) error {
 	return nil
 }
 
-// startText builds the Kavya-style start message (salutation + expandable welcome).
-func startText(name string) string {
+// startText builds the MAHI MUSIC CLONE start message.
+func startText(c *td.Client, name string) string {
+	botName := config.BotName
+	if me := c.Me(); me != nil && me.FirstName != "" {
+		botName = me.FirstName
+	}
+
 	head := fmt.Sprintf("<blockquote><b>%s %s,</b></blockquote>",
 		utils.SC("salutations"), html.EscapeString(name))
 
 	body := strings.Join([]string{
-		fmt.Sprintf("✧ <b>%s %s — %s</b>", utils.SC("welcome to"), utils.SC(config.BotName), utils.SC("a powerful and high-speed tg music bot")),
+		fmt.Sprintf("✧ <b>%s %s — %s</b>", utils.SC("welcome to"), html.EscapeString(botName), utils.SC("a powerful and high-speed tg music bot")),
 		fmt.Sprintf("✧ <b>%s</b>", utils.SC("built for smooth • stable • lag-free music streaming")),
-		fmt.Sprintf("✧ <b>%s</b>", utils.SC("powered by an optimized youtube api for instant playback")),
-		fmt.Sprintf("✧ <b>%s</b>", utils.SC("enjoy high quality audio with seamless control")),
+		fmt.Sprintf("✧ <b>%s</b>", utils.SC("powered by go & ntgcalls for instant playback")),
+		fmt.Sprintf("✧ <b>%s</b>", utils.SC("create your own free music bot using /clone")),
 		"•───────────────────•",
 		fmt.Sprintf("✧ <b>%s</b>", utils.SC("use help to view all commands and features")),
 	}, "<br>")
@@ -73,10 +71,15 @@ func startText(name string) string {
 		config.Img(""), head, body)
 }
 
-// logStart posts a notice to the logger group when someone starts the bot.
+// logStart posts a notice to the logger group via the main bot client (safe for clones).
 func logStart(c *td.Client, m *td.Message) {
 	if config.LoggerId == 0 || !db.Instance.GetLoggerStatus() {
 		return
+	}
+
+	loggerCli := botClient
+	if loggerCli == nil {
+		loggerCli = c
 	}
 
 	var userID int64
@@ -94,17 +97,22 @@ func logStart(c *td.Client, m *td.Message) {
 		where = "group"
 	}
 
+	botTag := "Main Bot"
+	if me := c.Me(); me != nil && me.Usernames != nil && me.Usernames.EditableUsername != "" {
+		botTag = "@" + me.Usernames.EditableUsername
+	}
+
 	text := fmt.Sprintf(
-		"<blockquote><b>✧ %s</b></blockquote>\n<blockquote expandable>👤 <b>%s:</b> %s\n🆔 <b>%s:</b> <code>%d</code>\n🔗 <b>%s:</b> %s\n📍 <b>%s:</b> %s\n🆔 <b>%s:</b> <code>%d</code></blockquote>",
-		utils.SC("someone started the bot"),
+		"<blockquote><b>✧ %s (%s)</b></blockquote>\n<blockquote expandable>👤 <b>%s:</b> %s\n🆔 <b>%s:</b> <code>%d</code>\n🔗 <b>%s:</b> %s\n📍 <b>%s:</b> %s\n🆔 <b>%s:</b> <code>%d</code></blockquote>",
+		utils.SC("someone started the bot"), html.EscapeString(botTag),
 		utils.SC("user"), html.EscapeString(firstName(c, m)),
 		utils.SC("user id"), userID,
 		utils.SC("username"), html.EscapeString(username),
 		utils.SC("where"), utils.SC(where),
 		utils.SC("chat id"), m.ChatId,
 	)
-	if _, err := c.SendMessage(config.LoggerId, text, &td.SendMessageOpts{ParseMode: "HTML"}); err != nil {
-		c.Logger.Warn("start log failed", "error", err)
+	if _, err := loggerCli.SendMessage(config.LoggerId, text, &td.SendMessageOpts{ParseMode: "HTML"}); err != nil {
+		loggerCli.Logger.Warn("start log failed", "error", err)
 	}
 }
 
@@ -116,11 +124,10 @@ func startHandler(c *td.Client, m *td.Message) error {
 	deleteCmd(c, m)
 
 	if m.IsPrivate() {
-		// Deep link from groups: t.me/<bot>?start=help
 		if Args(m) == "help" {
 			return sendHelpHome(c, m)
 		}
-		rich := &td.InputRichMessage{Source: &td.RichMessageSourceHtml{Text: startText(firstName(c, m))}}
+		rich := &td.InputRichMessage{Source: &td.RichMessageSourceHtml{Text: startText(c, firstName(c, m))}}
 		_, err := m.ReplyRichMessage(c, rich, &td.SendMessageOpts{
 			ReplyMarkup: utils.AddMeMarkup(c.Me().Usernames.EditableUsername),
 		})
@@ -128,8 +135,12 @@ func startHandler(c *td.Client, m *td.Message) error {
 	}
 
 	uptime := getFormattedDuration(time.Since(startTime))
+	botName := config.BotName
+	if me := c.Me(); me != nil && me.FirstName != "" {
+		botName = me.FirstName
+	}
 	htmlText := fmt.Sprintf(`<img src="%s"/><blockquote><b>🎵 %s %s</b><br>⏱ <b>%s:</b> <code>%s</code></blockquote>`,
-		config.Img(""), utils.SC(config.BotName), utils.SC("is ready!"), utils.SC("uptime"), uptime)
+		config.Img(""), html.EscapeString(botName), utils.SC("is ready!"), utils.SC("uptime"), uptime)
 
 	rich := &td.InputRichMessage{Source: &td.RichMessageSourceHtml{Text: htmlText}}
 	_, err := m.ReplyRichMessage(c, rich, &td.SendMessageOpts{ReplyMarkup: utils.SupportKeyboard()})

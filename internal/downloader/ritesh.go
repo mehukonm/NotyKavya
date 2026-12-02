@@ -1,3 +1,4 @@
+
 /*
   * IstkharMusic - Telegram Music Bot (by TEAM-ISTKHAR)
  *  Copyright (c) 2025-2026 Ashok Shau
@@ -122,6 +123,46 @@ func redact(err error) error {
 	return errors.New(msg)
 }
 
+func riteshGet(endpoint string, params url.Values, out any) error {
+	if !riteshReady() {
+		return errors.New("api is not configured")
+	}
+	if params == nil {
+		params = url.Values{}
+	}
+	params.Set("api_key", config.ApiKey)
+
+	fullURL := fmt.Sprintf("%s%s?%s", riteshBase(), endpoint, params.Encode())
+	headers := map[string]string{
+		"X-API-Key": config.ApiKey,
+		"Accept":    "application/json",
+	}
+
+	resp, err := sendRequest(http.MethodGet, fullURL, nil, headers)
+	if err != nil {
+		return redact(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return redact(err)
+	}
+
+	if resp.StatusCode >= 400 {
+		if out != nil && len(body) > 0 {
+			_ = json.Unmarshal(body, out)
+		}
+		return fmt.Errorf("api %s returned HTTP %d", endpoint, resp.StatusCode)
+	}
+
+	if out != nil {
+		if err := json.Unmarshal(body, out); err != nil {
+			return fmt.Errorf("api %s invalid json: %w", endpoint, err)
+		}
+	}
+	return nil
+}
 
 func parseClock(s string) int32 {
 	parts := strings.Split(strings.TrimSpace(s), ":")
@@ -176,6 +217,7 @@ func riteshSearch(query string, limit int) ([]utils.GetUrlTrack, error) {
 	}
 	return out, nil
 }
+
 func riteshDetails(link string) (*utils.GetUrlTrack, error) {
 	var r struct {
 		Title       string `json:"title"`
@@ -231,7 +273,6 @@ func riteshPlaylist(link string, limit int) ([]utils.GetUrlTrack, error) {
 	}
 	return out, nil
 }
-
 type riteshExtract struct {
 	Success     bool   `json:"success"`
 	Platform    string `json:"platform"`

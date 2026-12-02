@@ -48,26 +48,23 @@ func pingHandler(c *td.Client, m *td.Message) error {
 	return nil
 }
 
-// startText builds the MAHI MUSIC CLONE start message.
+// startText builds the compact Meow/MAHI style start card.
 func startText(c *td.Client, name string) string {
 	botName := config.BotName
 	if me := c.Me(); me != nil && me.FirstName != "" {
 		botName = me.FirstName
 	}
 
-	head := fmt.Sprintf("<blockquote><b>%s %s,</b></blockquote>",
+	head := fmt.Sprintf("<blockquote><b>👋 %s %s,</b></blockquote>",
 		utils.SC("salutations"), html.EscapeString(name))
 
 	body := strings.Join([]string{
-		fmt.Sprintf("✧ <b>%s %s — %s</b>", utils.SC("welcome to"), html.EscapeString(botName), utils.SC("a powerful and high-speed tg music bot")),
-		fmt.Sprintf("✧ <b>%s</b>", utils.SC("built for smooth • stable • lag-free music streaming")),
-		fmt.Sprintf("✧ <b>%s</b>", utils.SC("powered by go & ntgcalls for instant playback")),
-		fmt.Sprintf("✧ <b>%s</b>", utils.SC("create your own free music bot using /clone")),
-		"•───────────────────•",
-		fmt.Sprintf("✧ <b>%s</b>", utils.SC("use help to view all commands and features")),
+		fmt.Sprintf("✧ <b>%s %s</b> — %s", utils.SC("welcome to"), html.EscapeString(botName), utils.SC("high-speed tg music & clone bot")),
+		fmt.Sprintf("✧ <b>%s</b> — <code>/clone</code>", utils.SC("create your own free music bot")),
+		fmt.Sprintf("✧ <b>%s</b>", utils.SC("tap help below for all commands")),
 	}, "<br>")
 
-	return fmt.Sprintf(`<img src="%s"/>%s<blockquote expandable>%s</blockquote>`,
+	return fmt.Sprintf(`<img src="%s"/>%s<blockquote>%s</blockquote>`,
 		config.Img(""), head, body)
 }
 
@@ -182,3 +179,4 @@ func sendWelcome(c *td.Client, chatID, actorID int64) {
 		_, _ = c.SendMessage(chatID, plain, &td.SendMessageOpts{ReplyMarkup: utils.SupportKeyboard()})
 	}
 }
+// END

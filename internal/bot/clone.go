@@ -28,7 +28,6 @@ var (
 	tokenRegex = regexp.MustCompile(`^\d{6,15}:[A-Za-z0-9_-]{30,50}$`)
 )
 
-// InitCloneManager stores the shared gotdbot ClientManager for spawning clones.
 func InitCloneManager(mgr *td.ClientManager, downloadsDir string, cancelCleanup func(int64)) {
 	clientMgr = mgr
 	baseDownloads = downloadsDir
@@ -96,7 +95,6 @@ func startSingleClone(c db.CloneBot) (*td.Client, error) {
 	return cli, nil
 }
 
-// StartAllClones boots all saved MAHI clones in bounded goroutines (max 10 concurrent).
 func StartAllClones() {
 	if db.Instance == nil || clientMgr == nil {
 		return
@@ -215,13 +213,12 @@ func cloneCommandHandler(c *td.Client, m *td.Message) error {
 	_ = db.Instance.SaveClone(record)
 
 	msg := fmt.Sprintf(
-		"✅ <b>MAHI Clone Bot Successfully Started!</b>\n\n"+
+		"✅ <b>CLONE STARTED:</b> @%s\n\n"+
 			"• <b>Name:</b> %s\n"+
-			"• <b>Username:</b> @%s\n"+
 			"• <b>Bot ID:</b> <code>%d</code>\n"+
 			"• <b>Owner:</b> <code>%d</code>\n\n"+
-			"💡 <i>Apne clone bot me <code>/setthumb image_url</code> se custom player photo laga sakte hain!</i>",
-		html.EscapeString(me.FirstName), uname, me.Id, senderID,
+			"Use <code>/delclone %d</code> to remove it.",
+		uname, html.EscapeString(me.FirstName), me.Id, senderID, me.Id,
 	)
 	_, _ = status.EditText(c, msg, &td.EditMessageTextOpts{ParseMode: "HTML"})
 	if botClient != nil && config.LoggerId != 0 {
@@ -287,13 +284,68 @@ func clonesStatsHandler(c *td.Client, m *td.Message) error {
 	all, _ := db.Instance.GetAllClones()
 	_, err := m.ReplyText(
 		c,
-		fmt.Sprintf("📊 <b>MAHI Clone Stats</b>\n\n• <b>Saved in DB:</b> %d\n• <b>Running Now:</b> %d", len(all), RunningClonesCount()),
+		fmt.Sprintf("📊 <b>MAHI Clone Stats</b>\n\n• <b>Saved in DB:</b> <code>%d</code>\n• <b>Running Now:</b> <code>%d</code>", len(all), RunningClonesCount()),
 		&td.SendMessageOpts{ParseMode: "HTML"},
 	)
 	return err
 }
 
-// setThumbHandler lets a clone owner set a custom player image URL on their clone bot.
+func clonedInfoHandler(c *td.Client, m *td.Message) error {
+	if !isDev(c, m) {
+		return td.EndGroups
+	}
+	all, err := db.Instance.GetAllClones()
+	if err != nil || len(all) == 0 {
+		_, err := m.ReplyText(c, "Database me koi clone bot nahi hai.", nil)
+		return err
+	}
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "<b>📋 Cloned Bots Info (%d total | %d running):</b>\n\n", len(all), RunningClonesCount())
+	limit := len(all)
+	if limit > 40 {
+		limit = 40
+	}
+	for i := 0; i < limit; i++ {
+		cl := all[i]
+		status := "🔴"
+		if isCloneRunning(cl.BotID) {
+			status = "🟢"
+		}
+		fmt.Fprintf(&b, "%d. %s @%s (<code>%d</code>) — Owner: <code>%d</code>\n", i+1, status, cl.Username, cl.BotID, cl.UserID)
+	}
+	if len(all) > limit {
+		fmt.Fprintf(&b, "\n...and %d more bots.", len(all)-limit)
+	}
+	_, err = m.ReplyText(c, b.String(), &td.SendMessageOpts{ParseMode: "HTML"})
+	return err
+}
+
+func delAllClonesHandler(c *td.Client, m *td.Message) error {
+	if senderUserID(m) != config.OwnerId {
+		_, err := m.ReplyText(c, "❌ Sirf Bot Owner hi <code>/delallclone</code> chala sakta hai.", &td.SendMessageOpts{ParseMode: "HTML"})
+		return err
+	}
+
+	all, _ := db.Instance.GetAllClones()
+	runningClonesMu.Lock()
+	for id, cli := range runningClones {
+		cli.Close()
+		delete(runningClones, id)
+	}
+	runningClonesMu.Unlock()
+
+	for _, cl := range all {
+		if cl.BotID != 0 {
+			_ = db.Instance.DeleteClone(cl.BotID)
+		}
+	}
+	_ = os.RemoveAll("td_clones")
+
+	_, err := m.ReplyText(c, fmt.Sprintf("🗑 Saare <code>%d</code> clone bots aur unka database delete kar diya gaya.", len(all)), &td.SendMessageOpts{ParseMode: "HTML"})
+	return err
+}
+
 func setThumbHandler(c *td.Client, m *td.Message) error {
 	me := c.Me()
 	if me == nil {
@@ -324,7 +376,6 @@ func setThumbHandler(c *td.Client, m *td.Message) error {
 	return err
 }
 
-// delThumbHandler resets the clone bot's player thumbnail back to default.
 func delThumbHandler(c *td.Client, m *td.Message) error {
 	me := c.Me()
 	if me == nil {
@@ -343,7 +394,6 @@ func delThumbHandler(c *td.Client, m *td.Message) error {
 	return err
 }
 
-// setInfoHandler lets a clone owner save their custom support group & channel links.
 func setInfoHandler(c *td.Client, m *td.Message) error {
 	me := c.Me()
 	if me == nil {
@@ -373,7 +423,6 @@ func setInfoHandler(c *td.Client, m *td.Message) error {
 	return err
 }
 
-// cloneBroadcastHandler broadcasts a replied message across all running clone bots' served chats.
 func cloneBroadcastHandler(c *td.Client, m *td.Message) error {
 	if !isDev(c, m) {
 		return td.EndGroups

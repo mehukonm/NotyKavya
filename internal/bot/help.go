@@ -5,6 +5,7 @@ import (
 	"html"
 	"strings"
 
+	"istkharmusic/internal/config"
 	"istkharmusic/internal/utils"
 
 	td "github.com/AshokShau/gotdbot"
@@ -15,12 +16,14 @@ type helpCat struct {
 	Content string
 }
 
-func kavyaSection(title, intro string, rows ...[2]string) string {
+func helpSection(title, note string, rows ...[2]string) string {
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "⦿ <b><u>%s :</u></b>\n\n<blockquote expandable>", utils.SC(title))
-	if intro != "" {
-		sb.WriteString(html.EscapeString(intro) + "\n\n")
+	fmt.Fprintf(&sb, `<img src="%s"/>`, config.Img(""))
+	fmt.Fprintf(&sb, "⦿ <b><u>%s :</u></b>\n\n", utils.SC(title))
+	if note != "" {
+		fmt.Fprintf(&sb, "<blockquote>%s</blockquote>\n\n", html.EscapeString(utils.SC(note)))
 	}
+	sb.WriteString("<blockquote expandable>")
 	for _, r := range rows {
 		fmt.Fprintf(&sb, "➻ <code>%s</code> : %s\n", html.EscapeString(r[0]), html.EscapeString(utils.SC(r[1])))
 	}
@@ -29,7 +32,9 @@ func kavyaSection(title, intro string, rows ...[2]string) string {
 }
 
 func helpHomeHTML() string {
-	return "<blockquote><b>🔮 " + utils.SC("explore the complete command index below") + "</b></blockquote>" +
+	return fmt.Sprintf(`<img src="%s"/>`, config.Img("")) +
+		"<blockquote><b>🔮 " + utils.SC("explore the complete command index below") + "</b></blockquote>" +
+		"\n\n<blockquote><b>• " + utils.SC("access expert technical guidance & real-time support") + "</b></blockquote>" +
 		"\n\n<blockquote><b>• " + utils.SC("execute all commands using standard prefix") + " ➜</b> <code>/</code></blockquote>"
 }
 
@@ -56,85 +61,108 @@ func helpCommandHandler(c *td.Client, m *td.Message) error {
 
 func getHelpCategories() map[string]helpCat {
 	return map[string]helpCat{
-		"help_admin": {"Admin", kavyaSection("Admin commands", "Playback controls for chat admins and authorized users.",
-			[2]string{"/skip", "skip the current track."},
-			[2]string{"/pause  /resume", "pause or resume playback."},
-			[2]string{"/mute  /unmute", "mute or unmute the assistant."},
-			[2]string{"/seek [sec]", "jump forward in the track."},
-			[2]string{"/remove [n]", "remove a track from the queue."},
-			[2]string{"/end  /stop", "stop playback and clear the queue."},
-			[2]string{"/queue", "show the current queue."},
-			[2]string{"/reload", "refresh the admin cache."},
-			[2]string{"/settings", "play mode, admin mode, auto-delete, silent mode, language."},
-			[2]string{"/join  /link", "make the assistant join this chat."},
+		"help_clone": {"Clone Feature", fmt.Sprintf(`<img src="%s"/>`, config.Img("")) +
+			"⦿ <b><u>" + utils.SC("clone commands :") + "</u></b>\n\n<blockquote expandable>" +
+			"➻ <code>/clone [bot_token]</code> : " + utils.SC("clone your own bot using the token from @BotFather.") + "\n" +
+			"➻ <code>/delclone (/rmbot) [bot_id]</code> : " + utils.SC("remove one of your cloned bots.") + "\n" +
+			"➻ <code>/myclone (/mybot)</code> : " + utils.SC("check the bots you have cloned.") + "\n" +
+			"➻ <code>/setthumb [image_url]</code> : " + utils.SC("set custom player thumbnail on your clone bot.") + "\n" +
+			"➻ <code>/delthumb</code> : " + utils.SC("remove custom player thumbnail.") + "\n" +
+			"➻ <code>/setinfo [group] [channel]</code> : " + utils.SC("set custom support group & channel.") +
+			"</blockquote>\n\n⦿ <b><u>" + utils.SC("for owners & sudoers :") + "</u></b>\n\n<blockquote expandable>" +
+			"➻ <code>/cloned</code> : " + utils.SC("check how many bots have been cloned.") + "\n" +
+			"➻ <code>/totalbots</code> : " + utils.SC("view the total number of cloned bots.") + "\n" +
+			"➻ <code>/clonedinfo</code> : " + utils.SC("view detailed information about all cloned bots.") + "\n" +
+			"➻ <code>/delallclone</code> : " + utils.SC("delete all clone databases and bots.") + "\n" +
+			"➻ <code>/clonecast</code> : " + utils.SC("broadcast replied message across all clone groups.") +
+			"</blockquote>",
+		},
+		"help_admin": {"Admin", helpSection("Admin commands", "just add s as a prefix to the commands for silent control.",
+			[2]string{"/pause", "halt the currently active stream."},
+			[2]string{"/resume", "restart the paused playback."},
+			[2]string{"/skip  /askip", "play the next track in the queue."},
+			[2]string{"/stop  /end", "cease the stream and empty queue."},
+			[2]string{"/mute", "mute playback in videochat."},
+			[2]string{"/unmute", "unmute playback in videochat."},
+			[2]string{"/queue", "view the list of upcoming tracks."},
+			[2]string{"/remove [n]", "remove a specific track from queue."},
+			[2]string{"/loop [1-10]", "repeat the currently playing song."},
+			[2]string{"/seek [secs]", "forward seek to a specific time."},
+			[2]string{"/seekback [secs]", "reverse seek to a specific time."},
+			[2]string{"/playmode", "control who can use /play cmd."},
+			[2]string{"/cmddelete", "toggle automatic deletion of bot commands."},
 		)},
-		"help_auth": {"Auth", kavyaSection("Auth users", "Authorized users can use admin commands without admin rights.",
-			[2]string{"/auth [reply|id]", "add a user to the auth list."},
-			[2]string{"/rmauth [reply|id]", "remove a user from the auth list."},
-			[2]string{"/authlist", "show the auth list of this chat."},
+		"help_auth": {"Auth", helpSection("Auth users", "auth users are granted admin privileges without requiring group admin status to manage streams.",
+			[2]string{"/auth [user]", "add user to authorized list."},
+			[2]string{"/unauth [user]", "remove user from authorized list."},
+			[2]string{"/authlist", "display all authorized members."},
 		)},
-		"help_blacklist": {"Blacklist", kavyaSection("Blacklist", "Bot owner and devs only.",
-			[2]string{"/blacklist [id]", "block a chat (negative id) or a user (positive id)."},
-			[2]string{"/unblacklist [id]", "remove a chat or user from the blacklist."},
+		"help_bcast": {"Broadcast & Blacklist", helpSection("Broadcast & Blacklist [Only for Sudoers]", "modes: -chat, -user, -both, -copy. Example: /broadcast -user -copy",
+			[2]string{"/broadcast [reply]", "send message to all chats and users."},
+			[2]string{"/stop_gcast", "stop an active broadcast."},
+			[2]string{"/blacklistchat [chat id]", "ban a chat from using bot."},
+			[2]string{"/unblockchat [chat id]", "unban a blacklisted chat."},
+			[2]string{"/blockuser [id]", "stop user from using bot."},
+			[2]string{"/unblockuser [id]", "allow the blocked user."},
 		)},
-		"help_language": {"Language", kavyaSection("Language", "",
-			[2]string{"/lang", "open settings to change the chat language."},
-			[2]string{"/settings", "all chat settings including language."},
-		)},
-		"help_ping": {"Ping & Clone", kavyaSection("Ping, start & clone", "Create and manage your own MAHI music clone bot.",
-			[2]string{"/clone [token]", "create your own free music bot."},
-			[2]string{"/delclone [bot_id]", "delete your clone bot."},
-			[2]string{"/mybots", "list all your active clone bots."},
-			[2]string{"/clones", "show total active clone bots."},
-			[2]string{"/ping", "show latency, uptime and system info."},
-			[2]string{"/start", "start the bot."},
-			[2]string{"/help", "open the help menu."},
-		)},
-		"help_play": {"Play", kavyaSection("Play commands", "Supports YouTube, Spotify, SoundCloud, Apple Music and direct links.",
-			[2]string{"/play [song|link]", "play audio in the voice chat."},
-			[2]string{"/vplay [song|link]", "play video in the voice chat."},
+		"help_play": {"Play", helpSection("Play commands", "supports youtube, spotify, soundcloud, apple music and direct links.",
+			[2]string{"/play  /p [song|link]", "play audio in the voice chat."},
+			[2]string{"/vplay  /v [song|link]", "play video in the voice chat."},
 			[2]string{"/fplay  /fvplay", "force play, skipping the queue."},
 			[2]string{"/mix [song]", "queue a mix of related songs."},
-			[2]string{"/splay  /sskip ...", "s-prefix runs a command silently."},
+			[2]string{"/join  /link", "make the assistant join this chat."},
 		)},
-		"help_stats": {"Stats", kavyaSection("Stats", "Bot owner and devs only.",
-			[2]string{"/stats", "bot statistics (chats and users)."},
-			[2]string{"/bdata", "today's and last 24h groups added / removed, totals."},
-			[2]string{"/vc", "active voice chat status (audio, video, stuck)."},
-			[2]string{"/av", "list active voice chats."},
-		)},
-		"help_sudoers": {"Sudo", kavyaSection("Sudo users", "Bot owner and devs only.",
-			[2]string{"/broadcast", "reply to a message to broadcast it (-chat -user -copy)."},
-			[2]string{"/stop_gcast", "stop a running broadcast."},
-			[2]string{"/selfpromo run", "send the promo post to all groups now (also daily at 7 AM IST)."},
-			[2]string{"/logger", "toggle the play logger."},
+		"help_sudoers": {"Sudo", helpSection("Sudo & Maintenance", "these commands are highly sensitive, use with care.",
+			[2]string{"/logger", "enable or disable bot activity logging."},
+			[2]string{"/sh", "run shell commands."},
+			[2]string{"/activevoice  /av", "view ongoing audio sessions."},
+			[2]string{"/ac  /vc", "view all combined active streams."},
 			[2]string{"/clearass  /leaveall", "assistant maintenance."},
+			[2]string{"/selfpromo run", "send promo post to all groups now."},
 		)},
-		"help_autoplay": {"Autoplay", kavyaSection("Autoplay", "Keeps music going with recommended tracks. When the queue ends and autoplay is off, the VC is closed.",
-			[2]string{"/autoplay", "toggle autoplay (also in the player's More panel)."},
-		)},
-		"help_vclogger": {"VC Logger", kavyaSection("VC logger", "Announces who joins or leaves the voice chat (auto-deletes after 7s).",
-			[2]string{"/vclogger on|off", "enable or disable the VC logger (admins)."},
-		)},
-		"help_loop": {"Loop", kavyaSection("Loop", "",
-			[2]string{"/loop [0-10]", "repeat the current track N times (0 to disable)."},
-		)},
-		"help_playlist": {"Playlist", kavyaSection("Playlist", "Personal playlists. Use ➕ Playlist on the player to save the current track.",
-			[2]string{"/createplaylist", "create a playlist."},
-			[2]string{"/deleteplaylist", "delete a playlist."},
-			[2]string{"/addtoplaylist", "add a track."},
-			[2]string{"/removefromplaylist", "remove a track."},
-			[2]string{"/playlistinfo", "playlist details."},
-			[2]string{"/myplaylists", "list your playlists."},
-		)},
-		"help_restrictor": {"Restrictor", kavyaSection("Restrictor", "Keeps your chat clean. Admins, auth users and approved users are never touched. Make me admin with delete rights.",
-			[2]string{"/linkremove on|off", "delete messages that contain links (alias /antilink)."},
-			[2]string{"/bioremove on|off", "delete messages from users who have a link in their bio (alias /antibio)."},
-		)},
-		"help_approve": {"Approve", kavyaSection("Approve", "Approved users are exempt from the link and bio remover.",
-			[2]string{"/approve [reply|id]", "approve a user."},
-			[2]string{"/unapprove [reply|id]", "remove approval."},
+		"help_restrictor": {"Restrict", helpSection("Restrictor & Approve", "keeps your chat clean. admins, auth and approved users are exempt.",
+			[2]string{"/linkremove on|off", "delete messages containing links (/antilink)."},
+			[2]string{"/bioremove on|off", "delete messages from users with links in bio (/antibio)."},
+			[2]string{"/approve [user]", "approve a user."},
+			[2]string{"/unapprove [user]", "remove approval."},
 			[2]string{"/approved", "list approved users."},
+		)},
+		"help_thumb": {"Thumbnail", helpSection("Thumbnail settings", "manage stream visual settings and custom clone thumbnails.",
+			[2]string{"/setthumb [image_url]", "set custom player thumbnail (clone owner)."},
+			[2]string{"/delthumb", "reset player thumbnail to default."},
+			[2]string{"/settings", "manage chat display and play settings."},
+		)},
+		"help_ping": {"Start & Basic", helpSection("Basic commands", "",
+			[2]string{"/start", "initialize the music service."},
+			[2]string{"/help", "access the command guidelines."},
+			[2]string{"/ping", "measure system latency and ping."},
+			[2]string{"/reload", "refresh admin data cache."},
+			[2]string{"/settings", "adjust configuration options."},
+			[2]string{"/lang", "select your preferred language."},
+			[2]string{"/stats  /bdata", "view comprehensive bot metrics."},
+		)},
+		"help_autoplay": {"Autoplay", helpSection("Autoplay control", "autoplay seamlessly adds related tracks to the queue based on your current playlist for non-stop music.",
+			[2]string{"/autoplay", "toggle the autoplay settings panel."},
+			[2]string{"/skip", "play the next track in the autoplay queue."},
+		)},
+		"help_playlist": {"Playlist", helpSection("Playlist commands", "create, organize, and manage your personal playlists.",
+			[2]string{"/createplaylist", "create a new playlist."},
+			[2]string{"/deleteplaylist", "delete one of your playlists."},
+			[2]string{"/addtoplaylist", "add a track to a playlist."},
+			[2]string{"/removefromplaylist", "remove a track from a playlist."},
+			[2]string{"/playlistinfo", "display information about a playlist."},
+			[2]string{"/myplaylists", "list all of your playlists."},
+		)},
+		"help_vclogger": {"VC Logger", helpSection("VC logger module", "tracks user ids during vc activity. alerts are cleaned automatically after 7 sec.",
+			[2]string{"/vclogger [on|off]", "toggle join / leave alerts."},
+			[2]string{"/vcstatus  /vc", "verify the current logger and vc state."},
+		)},
+		"help_inline": {"Inline Controls", helpSection("Bot play button details", "manage your music playback directly through inline buttons with ease.",
+			[2]string{"▷  II  ↻", "resume, pause, or replay the current song from start."},
+			[2]string{"‣‣I  ▢", "skip the current track or stop playback and clear queue."},
+			[2]string{"-15ˢ  15ˢ+", "seek backward or forward by 15 seconds."},
+			[2]string{"🔇  🔊", "mute or unmute the assistant in voice chat."},
+			[2]string{"➕ Playlist", "save the currently playing track to your playlist."},
 		)},
 	}
 }
@@ -173,3 +201,4 @@ func helpCallbackHandler(c *td.Client, cb *td.UpdateNewCallbackQuery) error {
 	_ = cb.Answer(c, "Unknown help category.", &td.CallbackAnswerOpts{ShowAlert: true})
 	return nil
 }
+// END

@@ -1,22 +1,19 @@
-/*
-  * IstkharMusic - Telegram Music Bot (by TEAM-ISTKHAR)
- *  Copyright (c) 2025-2026 Ashok Shau
- *
- *  Licensed under GNU GPL v3
- *  See https://github.com/TEAM-ISTKHAR/IstkharMusic
- */
-
 package bot
 
 import (
+	"fmt"
+	"html"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
 	"istkharmusic/internal/cache"
 	"istkharmusic/internal/calls"
 	"istkharmusic/internal/config"
 	"istkharmusic/internal/db"
 	"istkharmusic/internal/utils"
-	"fmt"
-	"html"
-	"strings"
 
 	td "github.com/AshokShau/gotdbot"
 )
@@ -80,7 +77,6 @@ func activeVcHandler(c *td.Client, m *td.Message) error {
 	return err
 }
 
-// Handles the /clearass command to remove all assistant assignments
 func clearAssistantsHandler(c *td.Client, m *td.Message) error {
 	if !isDev(c, m) {
 		return td.EndGroups
@@ -144,5 +140,55 @@ func loggerHandler(c *td.Client, m *td.Message) error {
 		_, _ = m.ReplyText(c, "Invalid argument. Use 'enable', 'disable', 'on', or 'off'.", nil)
 	}
 
+	return td.EndGroups
+}
+
+func restartHandler(c *td.Client, m *td.Message) error {
+	if !isDev(c, m) {
+		return td.EndGroups
+	}
+
+	_, _ = m.ReplyText(c, "🔄 <b>Restarting bot...</b>", &td.SendMessageOpts{ParseMode: "HTML"})
+	go func() {
+		time.Sleep(1500 * time.Millisecond)
+		os.Exit(1)
+	}()
+	return td.EndGroups
+}
+
+func updateHandler(c *td.Client, m *td.Message) error {
+	if !isDev(c, m) {
+		return td.EndGroups
+	}
+
+	reply, err := m.ReplyText(c, "🔄 <b>Checking for updates...</b>", &td.SendMessageOpts{ParseMode: "HTML"})
+	if err != nil {
+		return err
+	}
+
+	// Docker host-watcher mode (VPS)
+	const triggerDir = "/home/app/trigger"
+	if info, statErr := os.Stat(triggerDir); statErr == nil && info.IsDir() {
+		reqFile := filepath.Join(triggerDir, "update.req")
+		if writeErr := os.WriteFile(reqFile, []byte(time.Now().Format(time.RFC3339)), 0644); writeErr != nil {
+			_, _ = reply.EditText(c, fmt.Sprintf("❌ Failed to trigger update: <code>%s</code>", html.EscapeString(writeErr.Error())), &td.EditMessageTextOpts{ParseMode: "HTML"})
+			return td.EndGroups
+		}
+		_, _ = reply.EditText(c, "✅ <b>Update triggered!</b>\n\nVPS is pulling latest code from GitHub, rebuilding Docker image, and restarting the bot (~1-2 min).", &td.EditMessageTextOpts{ParseMode: "HTML"})
+		return td.EndGroups
+	}
+
+	// Direct non-Docker fallback
+	out, pullErr := exec.Command("git", "pull").CombinedOutput()
+	if pullErr != nil {
+		_, _ = reply.EditText(c, fmt.Sprintf("❌ <b>Git pull failed:</b>\n<pre>%s</pre>", html.EscapeString(string(out))), &td.EditMessageTextOpts{ParseMode: "HTML"})
+		return td.EndGroups
+	}
+
+	_, _ = reply.EditText(c, fmt.Sprintf("✅ <b>Updated! Restarting...</b>\n<pre>%s</pre>", html.EscapeString(string(out))), &td.EditMessageTextOpts{ParseMode: "HTML"})
+	go func() {
+		time.Sleep(1500 * time.Millisecond)
+		os.Exit(1)
+	}()
 	return td.EndGroups
 }

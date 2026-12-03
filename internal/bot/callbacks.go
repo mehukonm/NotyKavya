@@ -1,37 +1,48 @@
-/*
-  * IstkharMusic - Telegram Music Bot (by TEAM-ISTKHAR)
- *  Copyright (c) 2025-2026 Ashok Shau
- *
- *  Licensed under GNU GPL v3
- *  See https://github.com/TEAM-ISTKHAR/IstkharMusic
- */
-
 package bot
 
 import (
-	"istkharmusic/internal/cache"
-	"istkharmusic/internal/calls"
-	"istkharmusic/internal/db"
-	"istkharmusic/internal/utils"
 	"fmt"
 	"html"
 	"strings"
 
+	"istkharmusic/internal/cache"
+	"istkharmusic/internal/calls"
+	"istkharmusic/internal/db"
+	"istkharmusic/internal/utils"
+
 	td "github.com/AshokShau/gotdbot"
 )
 
+func cloneThumbForClient(c *td.Client) string {
+	if c == nil || db.Instance == nil {
+		return ""
+	}
+	me := c.Me()
+	if me == nil || me.Id == 0 {
+		return ""
+	}
+	if cl, ok := db.Instance.GetCloneByID(me.Id); ok {
+		if cl.NoThumb {
+			return ""
+		}
+		return strings.TrimSpace(cl.CustomThumb)
+	}
+	return ""
+}
+
 // panelEdit re-renders the now-playing panel (rich message) after a control press.
-func panelEdit(c *td.Client, cb *td.UpdateNewCallbackQuery, track *utils.PlayerCache, status, extra, mode string) {
+func panelEdit(c *td.Client, cb *td.UpdateNewCallbackQuery, track *utils.PlayerCache, status, extra, _ string) {
 	var played uint64
 	if p, err := calls.Calls.PlayedTime(cb.ChatId); err == nil {
 		played = p
 	}
-	markup := utils.PanelButtons("play", int32(played), track.Duration, cache.ChatCache.GetAutoplay(cb.ChatId))
-	rich := &td.InputRichMessage{Source: &td.RichMessageSourceHtml{Text: utils.NowPlayingHTML(track, status, extra)}}
+	markup := utils.PanelButtonsFor(cb.ChatId, int32(played), track.Duration, cache.ChatCache.GetAutoplay(cb.ChatId))
+	customThumb := cloneThumbForClient(c)
+	rich := &td.InputRichMessage{Source: &td.RichMessageSourceHtml{Text: utils.NowPlayingHTMLWithThumb(track, status, extra, customThumb)}}
 	if _, err := c.EditRichMessage(cb.ChatId, cb.MessageId, rich, &td.EditRichMessageOpts{ReplyMarkup: markup}); err != nil {
 		plain := fmt.Sprintf("<b>%s</b>\n\n<b>%s:</b> <a href='%s'>%s</a>\n<b>%s:</b> %s\n<b>%s:</b> %s",
-			status, utils.SC("track"), html.EscapeString(track.URL), html.EscapeString(track.Name),
-			utils.SC("duration"), utils.SecToMin(track.Duration), utils.SC("requester"), html.EscapeString(track.User))
+			status, utils.SC("melody"), html.EscapeString(track.URL), html.EscapeString(track.Name),
+			utils.SC("length"), utils.SecToMin(track.Duration), utils.SC("requested by"), formatUserDisplay(track.User))
 		if extra != "" {
 			plain += "\n" + html.EscapeString(extra)
 		}
@@ -59,6 +70,7 @@ func playCallbackHandler(c *td.Client, cb *td.UpdateNewCallbackQuery) error {
 		user = &td.User{FirstName: "Unknown", Id: cb.SenderUserId}
 	}
 	by := utils.SC("by") + " " + user.FirstName
+	playingStatus := utils.SC("playback activated. | enjoy the music |")
 
 	if !cache.ChatCache.IsActive(chatID) {
 		_ = cb.Answer(c, "There is no active playback.", nil)
@@ -74,10 +86,22 @@ func playCallbackHandler(c *td.Client, cb *td.UpdateNewCallbackQuery) error {
 	}
 
 	switch {
+	case strings.Contains(data, "play_more"):
+		utils.SetMorePanel(chatID, true)
+		_ = cb.Answer(c, "More controls", nil)
+		panelEdit(c, cb, currentTrack, playingStatus, "", "play")
+		return nil
+
+	case strings.Contains(data, "play_back"):
+		utils.SetMorePanel(chatID, false)
+		_ = cb.Answer(c, "Back to player", nil)
+		panelEdit(c, cb, currentTrack, playingStatus, "", "play")
+		return nil
+
 	case strings.Contains(data, "play_progress"):
 		played, _ := calls.Calls.PlayedTime(chatID)
 		_ = cb.Answer(c, fmt.Sprintf("%s / %s", utils.SecToMin(int32(played)), utils.SecToMin(currentTrack.Duration)), nil)
-		panelEdit(c, cb, currentTrack, utils.SC("now playing"), "", "play")
+		panelEdit(c, cb, currentTrack, playingStatus, "", "play")
 		return nil
 
 	case strings.Contains(data, "play_replay"), strings.Contains(data, "play_seek_"):
@@ -103,7 +127,7 @@ func playCallbackHandler(c *td.Client, cb *td.UpdateNewCallbackQuery) error {
 		default:
 			_ = cb.Answer(c, "Replaying track.", nil)
 		}
-		panelEdit(c, cb, currentTrack, utils.SC("now playing"), by, "play")
+		panelEdit(c, cb, currentTrack, playingStatus, by, "play")
 		return nil
 
 	case strings.Contains(data, "play_autoplay"):
@@ -114,7 +138,7 @@ func playCallbackHandler(c *td.Client, cb *td.UpdateNewCallbackQuery) error {
 		} else {
 			_ = cb.Answer(c, "Autoplay disabled.", nil)
 		}
-		panelEdit(c, cb, currentTrack, utils.SC("now playing"), "", "play")
+		panelEdit(c, cb, currentTrack, playingStatus, "", "play")
 		return nil
 
 	case strings.Contains(data, "play_skip"):
@@ -152,7 +176,7 @@ func playCallbackHandler(c *td.Client, cb *td.UpdateNewCallbackQuery) error {
 			return nil
 		}
 		_ = cb.Answer(c, "Playback resumed.", nil)
-		panelEdit(c, cb, currentTrack, utils.SC("now playing"), by, "play")
+		panelEdit(c, cb, currentTrack, playingStatus, by, "play")
 		return nil
 
 	case strings.Contains(data, "play_mute"):
@@ -170,7 +194,7 @@ func playCallbackHandler(c *td.Client, cb *td.UpdateNewCallbackQuery) error {
 			return nil
 		}
 		_ = cb.Answer(c, "Playback unmuted.", nil)
-		panelEdit(c, cb, currentTrack, utils.SC("now playing"), by, "play")
+		panelEdit(c, cb, currentTrack, playingStatus, by, "play")
 		return nil
 
 	case strings.Contains(data, "play_add_to_list"):
@@ -240,7 +264,7 @@ func playCallbackHandler(c *td.Client, cb *td.UpdateNewCallbackQuery) error {
 		return nil
 	}
 
-	panelEdit(c, cb, currentTrack, utils.SC("now playing"), "", "play")
+	panelEdit(c, cb, currentTrack, playingStatus, "", "play")
 	return nil
 }
 

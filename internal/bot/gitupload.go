@@ -1,13 +1,5 @@
 package bot
 
-// Owner-only GitHub uploader (port of the Python repo_upload plugin).
-//
-//	/gitconfig username email token
-//	/gitupload repo_name private/public branch_name   (reply to a .zip)   alias: /gt
-//
-// It talks to the GitHub Git Data API directly, so the `git` program is NOT
-// needed on the server.
-
 import (
 	"archive/zip"
 	"bytes"
@@ -34,13 +26,13 @@ import (
 const (
 	githubAPI     = "https://api.github.com"
 	gitConfigTTL  = 5 * time.Minute
-	gitChunkFiles = 80
-	gitChunkBytes = 2 * 1024 * 1024
+	gitChunkFiles = 25
+	gitChunkBytes = 512 * 1024
 	gitMaxFile    = 50 << 20
 )
 
 var (
-	gitSkipDirs   = map[string]bool{".git": true, "__MACOSX": true}
+	gitSkipDirs   = map[string]bool{".git": true, "__MACOSX": true, "node_modules": true, "td_clones": true, "td_data": true}
 	gitSkipFiles  = map[string]bool{".DS_Store": true}
 	gitExecutable = map[string]bool{"start": true, "setup": true}
 	gitRepoNameRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,100}$`)
@@ -128,7 +120,6 @@ func (g *ghClient) do(method, p string, body, out any) error {
 	return nil
 }
 
-// headSHA returns the commit sha at the tip of a branch, or "" if it does not exist.
 func (g *ghClient) headSHA(owner, repo, branch string, retries int) (string, error) {
 	for attempt := 0; attempt < retries; attempt++ {
 		var out struct {
@@ -137,11 +128,11 @@ func (g *ghClient) headSHA(owner, repo, branch string, retries int) (string, err
 			} `json:"commit"`
 		}
 		err := g.do("GET", fmt.Sprintf("/repos/%s/%s/branches/%s", owner, repo, branch), nil, &out)
-		if err == nil {
+		if err == nil && out.Commit.SHA != "" {
 			return out.Commit.SHA, nil
 		}
 		var ge *ghError
-		if !errors.As(err, &ge) || (ge.Status != 404 && ge.Status != 409) {
+		if err != nil && (!errors.As(err, &ge) || (ge.Status != 404 && ge.Status != 409)) {
 			return "", err
 		}
 		if attempt < retries-1 {
@@ -198,9 +189,8 @@ func collectZipFiles(files []*zip.File) []gitFile {
 		out = append(out, gitFile{rel: name, zf: f})
 	}
 
-	// a zip that holds a single top folder (GitHub style) is uploaded without that folder
 	tops := map[string]bool{}
-	allNested := true
+	allNested := len(out) > 0
 	for _, f := range out {
 		i := strings.Index(f.rel, "/")
 		if i < 0 {
@@ -242,20 +232,19 @@ func (g *ghClient) treeEntryFor(owner, repo string, f gitFile) (treeEntry, int, 
 	}
 	entry := treeEntry{Path: f.rel, Mode: mode, Type: "blob"}
 
-	if len(data) > 0 && utf8.Valid(data) && !bytes.Contains(data, []byte{0}) {
+	if utf8.Valid(data) && !bytes.Contains(data, []byte{0}) {
 		text := string(data)
 		entry.Content = &text
 		return entry, len(data), nil
 	}
 
-	sha, err := g.blob(owner, repo, data) // empty or binary file
+	sha, err := g.blob(owner, repo, data)
 	if err != nil {
 		return treeEntry{}, 0, err
 	}
 	entry.SHA = sha
 	return entry, 0, nil
 }
-
 // ---------------------------------------------------------------- upload
 
 type gitRepoInfo struct {
@@ -265,7 +254,7 @@ type gitRepoInfo struct {
 }
 
 func githubUpload(cfg gitConfigData, repoName string, private bool, branch string, files []gitFile) (*gitRepoInfo, error) {
-	g := &ghClient{token: cfg.token, http: &http.Client{Timeout: 90 * time.Second}}
+	g := &ghClient{token: cfg.token, http: &http.Client{Timeout: 120 * time.Second}}
 
 	var user struct {
 		Login string `json:"login"`
@@ -287,19 +276,23 @@ func githubUpload(cfg gitConfigData, repoName string, private bool, branch strin
 			"name":        repoName,
 			"description": "Source code uploaded by bot",
 			"private":     private,
-			"auto_init":   true, // first commit, so the Git Data API works
+			"auto_init":   true,
 		}, &repo)
 		if err != nil {
 			return nil, err
 		}
 		created = true
+		time.Sleep(2 * time.Second)
 	}
 
-	retries := 1
+	retries := 2
 	if created {
-		retries = 6
+		retries = 8
 	}
 	defaultBranch := repo.DefaultBranch
+	if defaultBranch == "" {
+		defaultBranch = "main"
+	}
 	branchHead, err := g.headSHA(owner, repoName, branch, retries)
 	if err != nil {
 		return nil, err
@@ -311,16 +304,16 @@ func githubUpload(cfg gitConfigData, repoName string, private bool, branch strin
 			return nil, err
 		}
 	}
-	if baseSHA == "" { // existing empty repo: make a first commit
+	if baseSHA == "" {
 		err = g.do("PUT", fmt.Sprintf("/repos/%s/%s/contents/README.md", owner, repoName), map[string]any{
 			"message": "init",
-			"content": base64.StdEncoding.EncodeToString([]byte("# init")),
+			"content": base64.StdEncoding.EncodeToString([]byte("# " + repoName)),
 			"branch":  defaultBranch,
 		}, nil)
 		if err != nil {
 			return nil, err
 		}
-		baseSHA, err = g.headSHA(owner, repoName, defaultBranch, 6)
+		baseSHA, err = g.headSHA(owner, repoName, defaultBranch, 8)
 		if err != nil {
 			return nil, err
 		}
@@ -329,8 +322,11 @@ func githubUpload(cfg gitConfigData, repoName string, private bool, branch strin
 		}
 	}
 
-	// build the tree in chunks
+	// Build tree in small safe chunks
 	treeSHA := ""
+	if !created && baseSHA != "" {
+		treeSHA = baseSHA
+	}
 	var chunk []treeEntry
 	chunkBytes := 0
 	flush := func() error {
@@ -369,9 +365,8 @@ func githubUpload(cfg gitConfigData, repoName string, private bool, branch strin
 		return nil, err
 	}
 
-	// brand new repo: one clean root commit; existing repo: commit on top of the branch
 	parents := []string{}
-	if !created {
+	if baseSHA != "" {
 		parents = []string{baseSHA}
 	}
 	who := map[string]string{"name": cfg.name, "email": cfg.email, "date": time.Now().UTC().Format(time.RFC3339)}
@@ -391,7 +386,7 @@ func githubUpload(cfg gitConfigData, repoName string, private bool, branch strin
 
 	if branchHead != "" {
 		err = g.do("PATCH", fmt.Sprintf("/repos/%s/%s/git/refs/heads/%s", owner, repoName, branch),
-			map[string]any{"sha": commit.SHA, "force": created}, nil)
+			map[string]any{"sha": commit.SHA, "force": true}, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -425,7 +420,7 @@ func gitConfigHandler(c *td.Client, m *td.Message) error {
 	}
 
 	setGitConfig(f[0], f[1], f[2])
-	_ = m.Delete(c, &td.DeleteMessagesOpts{Revoke: true}) // do not leave the token in the chat
+	_ = m.Delete(c, &td.DeleteMessagesOpts{Revoke: true})
 	_, _ = c.SendMessage(m.ChatId,
 		"✅ <b>"+utils.SC("github config set successfully!")+"</b> ("+utils.SC("valid for")+" <b>5 "+utils.SC("minutes")+"</b>)",
 		&td.SendMessageOpts{ParseMode: "HTML"})
@@ -481,8 +476,9 @@ func gitUploadHandler(c *td.Client, m *td.Message) error {
 		return td.EndGroups
 	}
 	fail := func(text string) {
-		_ = status.Delete(c, &td.DeleteMessagesOpts{Revoke: true})
-		_, _ = m.ReplyText(c, text, opts)
+		if _, editErr := status.EditText(c, text, &td.EditMessageTextOpts{ParseMode: "HTML", DisableWebPagePreview: true}); editErr != nil {
+			_, _ = m.ReplyText(c, text, opts)
+		}
 	}
 
 	file, err := rMsg.Download(c, 1, &td.DownloadFileOpts{Synchronous: true})
@@ -504,6 +500,8 @@ func gitUploadHandler(c *td.Client, m *td.Message) error {
 		return td.EndGroups
 	}
 
+	_, _ = status.EditText(c, fmt.Sprintf("<b>📤 Uploading %d files to GitHub...</b>", len(files)), &td.EditMessageTextOpts{ParseMode: "HTML"})
+
 	repo, err := githubUpload(cfg, repoName, private, branch, files)
 	if err != nil {
 		hint := ""
@@ -524,14 +522,16 @@ func gitUploadHandler(c *td.Client, m *td.Message) error {
 	if repo.Private {
 		visibility = "Private"
 	}
-	_ = status.Delete(c, &td.DeleteMessagesOpts{Revoke: true})
-	_, _ = m.ReplyText(c, fmt.Sprintf(
+	doneText := fmt.Sprintf(
 		"✅ <b>%s</b> <code>%s</code> <b>%s</b>\n\n🔒 <b>%s</b> <code>%s</code>\n🌿 <b>%s</b> <code>%s</code>\n📁 <b>%s</b> <code>%d</code>\n\n🔗 <b>%s</b> %s",
 		utils.SC("repo"), html.EscapeString(repoName), utils.SC("uploaded successfully!"),
 		utils.SC("visibility :-"), visibility,
 		utils.SC("branch :-"), html.EscapeString(branch),
 		utils.SC("files :-"), len(files),
 		utils.SC("url :-"), html.EscapeString(repo.HTMLURL),
-	), opts)
+	)
+	if _, editErr := status.EditText(c, doneText, &td.EditMessageTextOpts{ParseMode: "HTML", DisableWebPagePreview: true}); editErr != nil {
+		_, _ = m.ReplyText(c, doneText, opts)
+	}
 	return td.EndGroups
 }

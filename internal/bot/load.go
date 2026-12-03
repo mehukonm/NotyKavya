@@ -1,4 +1,3 @@
-
 package bot
 
 import (
@@ -88,6 +87,9 @@ func LoadModules(c *td.Client, cancelCleanup func(int64)) {
 	register("seek", seekHandler)
 	register("seekback", seekHandler)
 	on("sh", shellCommand)
+	on("gitconfig", gitConfigHandler)
+	on("gitupload", gitUploadHandler)
+	on("gt", gitUploadHandler)
 	register("skip", skipHandler)
 	register("askip", skipHandler)
 	register("stop", stopHandler)
